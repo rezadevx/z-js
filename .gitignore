@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+storage/
+*.session
+*.session-*
+*.log
+logs/
+coverage/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

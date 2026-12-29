@@ -1,0 +1,41 @@
+{
+  "name": "z-js",
+  "version": "0.1.0",
+  "description": "z-js — lightweight, modern, multi-client Telegram userbot + bot library for Node.js (powered by mtcute).",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/",
+    "check": "find src examples test -name '*.js' -exec node --check {} \\;",
+    "example:bot": "node examples/01-bot-basic.js",
+    "example:userbot": "node examples/02-userbot.js",
+    "example:multi": "node examples/03-multi-client.js",
+    "example:menu": "node examples/04-menu.js",
+    "example:login": "node examples/05-login-otp.js"
+  },
+  "keywords": [
+    "telegram",
+    "telegram-bot",
+    "userbot",
+    "mtproto",
+    "mtcute",
+    "multi-client",
+    "bot-framework"
+  ],
+  "author": "rezadevx <rezadevx@users.noreply.github.com>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@mtcute/node": "^0.32.9"
+  }
+}
