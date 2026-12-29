@@ -156,6 +156,23 @@ export class FakeClient {
     this._record('setMyCommands', [params]);
   }
 
+  async setTyping(chatId, status = 'typing') {
+    this._record('setTyping', [chatId, status]);
+  }
+
+  async cancelTyping(chatId) {
+    return this.setTyping(chatId, 'cancel');
+  }
+
+  async exportSession() {
+    this._record('exportSession', []);
+    return 'FAKE_SESSION_STRING';
+  }
+
+  async importSession(session, force) {
+    this._record('importSession', [session, force]);
+  }
+
   async start() {
     return this._me;
   }

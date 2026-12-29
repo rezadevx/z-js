@@ -5,6 +5,25 @@
  * and may be redirected with a custom `sink` (handy for tests or files).
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * Logger sink appending to a file (directories are created).
+ * Synchronous writes keep ordering exact; fine for the log volumes a
+ * bot produces. Pair with `createLogger({ sink: fileSink('logs/app.log'), color: false })`.
+ *
+ * @param {string} filePath
+ * @returns {(line: string, level: string) => void}
+ */
+export function fileSink(filePath) {
+  const resolved = path.resolve(filePath);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  return (line) => {
+    fs.appendFileSync(resolved, `${line}\n`, 'utf8');
+  };
+}
+
 export const LOG_LEVELS = Object.freeze({
   debug: 10,
   info: 20,

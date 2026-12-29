@@ -65,6 +65,8 @@ export class Context {
     );
     this.isOutgoing = Boolean(firstDefined(msg?.outgoing, msg?.isOutgoing, false));
     this.data = this.callback ? decodeData(this.callback) : '';
+    /** Set once a callback answer was sent (see autoAnswerCallback). */
+    this._callbackAnswered = false;
   }
 
   /** Inline query string (empty for non-inline updates). `ctx.query` stays the raw update object. */
@@ -133,6 +135,7 @@ export class Context {
   async answer(opts) {
     const query = this.callback;
     if (!query) throw new Error('ctx.answer: only valid for callback updates');
+    this._callbackAnswered = true;
     const params = typeof opts === 'string' || opts === undefined ? { text: opts } : opts;
     if (typeof query.answer === 'function') return query.answer(params);
     const client = this.client;
@@ -158,6 +161,22 @@ export class Context {
       return client.answerInlineQuery(query, results, opts);
     }
     throw new Error('ctx.answerInline: underlying client cannot answer inline queries');
+  }
+
+  /**
+   * Pin the incoming message (or the callback's originating message).
+   * @param {object} [opts] forwarded to the client (e.g. `{ silent: true }`)
+   */
+  async pin(opts) {
+    const client = this.client;
+    const target = this.message
+      ?? (this.callback?.messageId !== undefined
+        ? { chatId: this.chatId, message: this.callback.messageId }
+        : undefined);
+    if (target !== undefined && typeof client?.pinMessage === 'function') {
+      return client.pinMessage(target, opts);
+    }
+    throw new Error('ctx.pin: underlying client cannot pin messages');
   }
 
   /** Delete the incoming message, when the platform object supports it. */

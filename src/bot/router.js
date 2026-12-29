@@ -28,6 +28,13 @@ export class BotRouter extends Router {
    */
   constructor(options = {}) {
     super({ prefixes: ['/'], ...options });
+    /**
+     * When set (`true` = silent toast, or a string = toast text), callback
+     * handlers that never call `ctx.answer()` get an automatic answer
+     * after running — Telegram clients stop the loading spinner.
+     * @type {boolean|string|null}
+     */
+    this._autoAnswer = options.autoAnswerCallback ?? null;
     /** @type {Array<{ test: (data: string) => RegExpMatchArray|null, handler: Function, middleware: Function[] }>} */
     this._callbacks = [];
     /** @type {Array<{ handler: Function, middleware: Function[] }>} */
@@ -79,7 +86,11 @@ export class BotRouter extends Router {
       const match = route.test(ctx.data);
       if (match) {
         ctx.match = match;
-        return this._run(ctx, route.middleware, route.handler);
+        const handled = await this._run(ctx, route.middleware, route.handler);
+        if (handled && this._autoAnswer !== null && !ctx._callbackAnswered) {
+          await ctx.answer(this._autoAnswer === true ? '' : this._autoAnswer).catch(() => undefined);
+        }
+        return handled;
       }
     }
     return false;

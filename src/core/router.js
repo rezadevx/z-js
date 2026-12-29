@@ -62,6 +62,10 @@ export class Router {
     this._middleware = [];
     /** @type {Map<string, { handler: Handler, middleware: Middleware[] }>} */
     this._commands = new Map();
+    /** Primary (non-alias) command names. */
+    this._primaries = new Set();
+    /** Dispatch counters, exposed via {@link Router#stats}. */
+    this._stats = { received: 0, handled: 0, ignored: 0, errors: 0 };
     /** @type {Array<{ test: (text: string) => RegExpMatchArray|null, handler: Handler, middleware: Middleware[] }>} */
     this._hears = [];
     this._fallback = null;
@@ -93,7 +97,19 @@ export class Router {
     const key = normalizeCommand(name);
     if (!key) throw new HandlerError(`invalid command name: ${String(name)}`);
     if (this._commands.has(key)) throw new HandlerError(`duplicate command: ${key}`);
-    this._commands.set(key, { handler, middleware: routeMiddleware(options) });
+    const route = { handler, middleware: routeMiddleware(options) };
+    this._commands.set(key, route);
+    this._primaries.add(key);
+    for (const alias of options.aliases ?? []) {
+      const aliasKey = normalizeCommand(alias);
+      if (!aliasKey || aliasKey === key) {
+        throw new HandlerError(`invalid alias "${String(alias)}" for command "${key}"`);
+      }
+      if (this._commands.has(aliasKey)) {
+        throw new HandlerError(`duplicate command: ${aliasKey} (alias of ${key})`);
+      }
+      this._commands.set(aliasKey, route);
+    }
     return this;
   }
 
@@ -122,9 +138,23 @@ export class Router {
     return this;
   }
 
-  /** @returns {string[]} registered command names, sorted */
+  /** @returns {string[]} registered primary command names (aliases excluded), sorted */
   commands() {
+    return [...this._primaries].sort();
+  }
+
+  /** @returns {string[]} every dispatchable name, aliases included, sorted */
+  allCommandNames() {
     return [...this._commands.keys()].sort();
+  }
+
+  /**
+   * Dispatch counters snapshot.
+   * @returns {{ received: number, handled: number, ignored: number,
+   *   errors: number, commands: number }}
+   */
+  stats() {
+    return { ...this._stats, commands: this._commands.size };
   }
 
   hasCommand(name) {
@@ -141,6 +171,14 @@ export class Router {
    * @param {any} message mtcute Message or compatible object
    */
   async handleMessage(client, message) {
+    this._stats.received++;
+    const handled = await this._handleMessageInner(client, message);
+    if (handled) this._stats.handled++;
+    else this._stats.ignored++;
+    return handled;
+  }
+
+  async _handleMessageInner(client, message) {
     const text = message?.text ?? message?.message;
     if (typeof text !== 'string' || !text) return false;
 
@@ -203,6 +241,7 @@ export class Router {
   }
 
   async _reportError(err, ctx) {
+    this._stats.errors++;
     const d = describeError(err);
     this.log.error?.(`handler error (${ctx.kind}${ctx.command ? ':' + ctx.command : ''}): ${d.description}`);
     try {

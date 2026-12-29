@@ -419,6 +419,98 @@ export class Client {
     return raw.setMyCommands({ commands: list, scope: opts.scope, langCode: opts.langCode });
   }
 
+  /**
+   * Export the current authorized session as one long string.
+   * Anyone holding it can log in as this account — store it like a
+   * password and never commit it.
+   * @returns {Promise<string>}
+   */
+  async exportSession() {
+    const raw = this._requireRaw('export the session');
+    if (typeof raw.exportSession !== 'function') {
+      throw new AuthError('underlying client cannot export sessions');
+    }
+    return raw.exportSession();
+  }
+
+  /**
+   * Import a session string previously produced by {@link exportSession}.
+   * Ignored when the stored session is already authorized, unless forced.
+   * @param {string} session
+   * @param {boolean} [force=false]
+   */
+  async importSession(session, force = false) {
+    const raw = this._requireRaw('import a session');
+    if (typeof raw.importSession !== 'function') {
+      throw new AuthError('underlying client cannot import sessions');
+    }
+    return raw.importSession(session, force);
+  }
+
+  /**
+   * Fetch one page of chat history (newest first). Users only.
+   * The result is an array with `.total` and an opaque `.next` offset
+   * for the following page — pass it back as `params.offset`, or use
+   * {@link Client#collectHistory} to gather everything at once.
+   * @param {number|string} chatId
+   * @param {object} [params] `{ limit, offset, addOffset, minId, maxId }`
+   */
+  async getHistory(chatId, params) {
+    const raw = this._requireRaw('read history');
+    if (typeof raw.getHistory !== 'function') {
+      throw new AuthError('underlying client cannot read history (users only)');
+    }
+    return raw.getHistory(chatId, params);
+  }
+
+  /**
+   * Collect up to `limit` messages from a chat, newest first, following
+   * pagination automatically. Users only.
+   * @param {number|string} chatId
+   * @param {object} [options]
+   * @param {number} [options.limit=100]    max messages to collect
+   * @param {number} [options.pageSize=100] messages per request
+   * @param {AbortSignal} [options.signal]  abort stops collection
+   * @returns {Promise<any[]>} collected messages (newest first)
+   */
+  async collectHistory(chatId, options = {}) {
+    const limit = Math.max(0, options.limit ?? 100);
+    const pageSize = Math.max(1, options.pageSize ?? 100);
+    const out = [];
+    let offset;
+    while (out.length < limit) {
+      if (options.signal?.aborted) break;
+      const page = await this.getHistory(chatId, {
+        limit: Math.min(pageSize, limit - out.length),
+        offset,
+      });
+      if (!page?.length) break;
+      out.push(...page);
+      offset = page.next;
+      if (!offset) break;
+    }
+    return out;
+  }
+
+  /**
+   * Set a continuous chat action (typing, uploading…) for a peer.
+   * mtcute renews it automatically; end with status `'cancel'`
+   * (see {@link Client#cancelTyping}).
+   * @param {number|string} chatId
+   * @param {string} [status='typing']
+   */
+  async setTyping(chatId, status = 'typing') {
+    const raw = this._requireRaw('send chat actions');
+    if (typeof raw.setTyping === 'function') return raw.setTyping({ peerId: chatId, status });
+    if (typeof raw.sendTyping === 'function') return raw.sendTyping(chatId, status);
+    throw new AuthError('underlying client cannot send chat actions');
+  }
+
+  /** Cancel a continuous chat action previously set with {@link setTyping}. */
+  async cancelTyping(chatId) {
+    return this.setTyping(chatId, 'cancel');
+  }
+
   /** Clear the bot's command list for a scope. Bots only. */
   async clearCommands(opts = {}) {
     const raw = this._requireRaw('clear bot commands');
