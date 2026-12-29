@@ -15,3 +15,6 @@ export * from './conversation.js';
 export * from './plugins.js';
 export * from './timing.js';
 export * from './validate.js';
+export * from './cron.js';
+export * from './lifecycle.js';
+export * from './help.js';

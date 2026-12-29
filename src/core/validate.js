@@ -126,3 +126,40 @@ export function parseUserRef(input) {
   const bare = text.replace(/^@/, '');
   return isUsername(bare) ? { kind: 'username', username: bare.toLowerCase() } : null;
 }
+
+/**
+ * Parse a Telegram message link into `{ chat, messageId }`.
+ * `chat` is a username (string) for public links, or the marked
+ * numeric id (`-100…`) for private `t.me/c/…` links.
+ * Returns `null` when the input is not a message link.
+ *
+ * @example
+ * parseMessageLink('https://t.me/durov/123')   // { chat: 'durov', messageId: 123 }
+ * parseMessageLink('t.me/c/123456/78')          // { chat: -100123456, messageId: 78 }
+ * parseMessageLink('https://t.me/+AbCdEf')      // null (invite link)
+ *
+ * @param {string} input
+ * @returns {{ chat: string|number, messageId: number } | null}
+ */
+export function parseMessageLink(input) {
+  if (typeof input !== 'string') return null;
+  const text = input.trim();
+
+  const pub = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/@?([A-Za-z][A-Za-z0-9_]{4,31})\/(\d+)(?:[/?#].*)?$/i.exec(text);
+  if (pub) {
+    const messageId = Number(pub[2]);
+    return Number.isSafeInteger(messageId) && messageId > 0
+      ? { chat: pub[1].toLowerCase(), messageId }
+      : null;
+  }
+
+  const priv = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/c\/(\d+)\/(\d+)(?:[/?#].*)?$/i.exec(text);
+  if (priv) {
+    const messageId = Number(priv[2]);
+    return Number.isSafeInteger(messageId) && messageId > 0
+      ? { chat: Number(`-100${priv[1]}`), messageId }
+      : null;
+  }
+
+  return null;
+}

@@ -10,6 +10,7 @@
 
 import { HandlerError, describeError } from './errors.js';
 import { createLogger } from './logger.js';
+import { parseCron } from './cron.js';
 
 export class Scheduler {
   /**
@@ -123,6 +124,37 @@ export class Scheduler {
     } else {
       this._timer(task, intervalMs, tick);
     }
+    return id;
+  }
+
+  /**
+   * Run `fn` on a cron expression (`minute hour dom month dow`, local time).
+   * The next run is computed with {@link parseCron}; after each firing
+   * the following occurrence is scheduled. The pending date is exposed
+   * as `task.nextDate` on the internal record.
+   *
+   * @param {string} expr e.g. `'0 9 * * 1-5'`
+   * @param {() => Promise<any>|any} fn
+   * @param {object} [options]
+   * @param {string} [options.name]
+   * @returns {string|number} task id
+   */
+  cron(expr, fn, options = {}) {
+    if (typeof fn !== 'function') throw new HandlerError('Scheduler.cron: fn must be a function');
+    const parsed = parseCron(expr); // throws HandlerError on bad expressions
+    const task = { kind: 'cron', fn, name: options.name, expr: parsed.expr, parsed, nextDate: null };
+    const id = this._register(task);
+    const schedule = () => {
+      if (!this._tasks.has(id)) return;
+      const next = parsed.next();
+      task.nextDate = next;
+      if (!next) return;
+      const delay = Math.max(0, next.getTime() - Date.now());
+      this._timer(task, delay, () => {
+        void this._invoke(task).then(() => schedule());
+      });
+    };
+    schedule();
     return id;
   }
 

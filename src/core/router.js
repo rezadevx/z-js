@@ -64,6 +64,10 @@ export class Router {
     this._commands = new Map();
     /** Primary (non-alias) command names. */
     this._primaries = new Set();
+    /** Primary name -> alias names. */
+    this._aliasesOf = new Map();
+    /** Alias name -> primary name. */
+    this._primaryOf = new Map();
     /** Dispatch counters, exposed via {@link Router#stats}. */
     this._stats = { received: 0, handled: 0, ignored: 0, errors: 0 };
     /** @type {Array<{ test: (text: string) => RegExpMatchArray|null, handler: Handler, middleware: Middleware[] }>} */
@@ -97,9 +101,14 @@ export class Router {
     const key = normalizeCommand(name);
     if (!key) throw new HandlerError(`invalid command name: ${String(name)}`);
     if (this._commands.has(key)) throw new HandlerError(`duplicate command: ${key}`);
-    const route = { handler, middleware: routeMiddleware(options) };
+    const route = {
+      handler,
+      middleware: routeMiddleware(options),
+      description: options.description ? String(options.description) : null,
+    };
     this._commands.set(key, route);
     this._primaries.add(key);
+    const aliases = [];
     for (const alias of options.aliases ?? []) {
       const aliasKey = normalizeCommand(alias);
       if (!aliasKey || aliasKey === key) {
@@ -109,7 +118,10 @@ export class Router {
         throw new HandlerError(`duplicate command: ${aliasKey} (alias of ${key})`);
       }
       this._commands.set(aliasKey, route);
+      this._primaryOf.set(aliasKey, key);
+      aliases.push(aliasKey);
     }
+    if (aliases.length) this._aliasesOf.set(key, aliases);
     return this;
   }
 
@@ -159,6 +171,23 @@ export class Router {
 
   hasCommand(name) {
     return this._commands.has(normalizeCommand(name));
+  }
+
+  /**
+   * Metadata for a command (aliases resolve to their primary).
+   * @param {string} name
+   * @returns {{ name: string, description: string|null, aliases: string[] } | null}
+   */
+  commandInfo(name) {
+    const key = normalizeCommand(name);
+    const route = this._commands.get(key);
+    if (!route) return null;
+    const primary = this._primaryOf.get(key) ?? key;
+    return {
+      name: primary,
+      description: route.description,
+      aliases: [...(this._aliasesOf.get(primary) ?? [])],
+    };
   }
 
   /**

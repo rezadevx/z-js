@@ -511,6 +511,175 @@ export class Client {
     return this.setTyping(chatId, 'cancel');
   }
 
+  /**
+   * Edit a message's media (and optionally caption/markup).
+   * @param {any} message mtcute Message or `{ chatId, message }` id pair
+   * @param {any} media mtcute media input (file id, path, InputMedia-like)
+   * @param {object} [opts]
+   * @param {string} [opts.caption]             new caption (HTML when parseMode='html')
+   * @param {'html'|'markdown'|'plain'} [opts.parseMode]
+   * @param {import('../ui/keyboards.js').Keyboard|Array} [opts.keyboard]
+   * @param {object} [opts.replyMarkup]         pre-built mtcute markup (wins over keyboard)
+   */
+  async editMedia(message, media, opts = {}) {
+    const raw = this._requireRaw('edit message media');
+    const { caption, parseMode, keyboard, ...params } = opts;
+    if (keyboard !== undefined && params.replyMarkup === undefined) {
+      const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
+      if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+    }
+    if (caption !== undefined) params.caption = parseText(this._mtcute, caption, parseMode);
+    const target = message && typeof message === 'object' && 'chatId' in message && 'message' in message
+      && typeof message.message === 'number'
+      ? message
+      : { message };
+    if (typeof raw.editMessage === 'function') return raw.editMessage({ ...target, media, ...params });
+    throw new AuthError('underlying client cannot edit message media');
+  }
+
+  /**
+   * Send a sticker.
+   * @param {number|string} chatId
+   * @param {any} sticker file id, path, or mtcute sticker media input
+   * @param {object} [opts] forwarded to sendMedia (replyTo, silent, …)
+   */
+  async sendSticker(chatId, sticker, opts = {}) {
+    const media = sticker !== null && typeof sticker === 'object' && !('type' in sticker) && 'file' in sticker
+      ? { type: 'sticker', ...sticker }
+      : sticker;
+    return this.sendMedia(chatId, media, opts);
+  }
+
+  /**
+   * Send a geolocation point.
+   * @param {number|string} chatId
+   * @param {number} latitude
+   * @param {number} longitude
+   * @param {object} [opts] forwarded (replyTo, silent, …)
+   */
+  async sendLocation(chatId, latitude, longitude, opts = {}) {
+    return this.sendMedia(chatId, { type: 'geo', latitude, longitude }, opts);
+  }
+
+  /**
+   * Send a venue (named place with address).
+   * @param {number|string} chatId
+   * @param {object} venue `{ latitude, longitude, title, address }`
+   * @param {object} [opts] forwarded to sendMedia
+   */
+  async sendVenue(chatId, venue, opts = {}) {
+    if (!venue || venue.latitude === undefined || venue.longitude === undefined || !venue.title) {
+      throw new ConfigError('sendVenue: latitude, longitude and title are required');
+    }
+    return this.sendMedia(chatId, { type: 'venue', ...venue }, opts);
+  }
+
+  /**
+   * Send a contact card.
+   * @param {number|string} chatId
+   * @param {object} contact `{ phone, firstName, lastName? }`
+   *        (`phoneNumber` accepted as alias of `phone`)
+   * @param {object} [opts] forwarded to sendMedia
+   */
+  async sendContact(chatId, contact, opts = {}) {
+    const phone = contact?.phone ?? contact?.phoneNumber;
+    if (!phone || !contact?.firstName) {
+      throw new ConfigError('sendContact: phone and firstName are required');
+    }
+    return this.sendMedia(chatId, { type: 'contact', phone: String(phone), firstName: String(contact.firstName), lastName: contact.lastName }, opts);
+  }
+
+  /**
+   * Send a dice roll. `emoji` is one of 🎲 🎯 🏀 ⚽ 🎳 🎰 (default 🎲).
+   * @param {number|string} chatId
+   * @param {string} [emoji='🎲']
+   * @param {object} [opts] forwarded to sendMedia
+   */
+  async sendDice(chatId, emoji = '🎲', opts = {}) {
+    return this.sendMedia(chatId, { type: 'dice', emoji: String(emoji) }, opts);
+  }
+
+  /**
+   * Send a poll or quiz.
+   * @param {number|string} chatId
+   * @param {string} question
+   * @param {string[]} answers answer texts
+   * @param {object} [opts]
+   * @param {boolean} [opts.quiz=false]        quiz mode (single correct answer)
+   * @param {number} [opts.correctIndex=0]     quiz only: index of the correct answer
+   * @param {boolean} [opts.public=true]       show who voted (non-quiz)
+   * @param {boolean} [opts.multiple=false]    allow multiple answers (non-quiz)
+   * @param {object} [opts.params]             extra mtcute poll params
+   */
+  async sendPoll(chatId, question, answers, opts = {}) {
+    if (typeof question !== 'string' || !question) {
+      throw new ConfigError('sendPoll: question is required');
+    }
+    if (!Array.isArray(answers) || answers.length < 2) {
+      throw new ConfigError('sendPoll: at least two answers are required');
+    }
+    const media = opts.quiz
+      ? { type: 'quiz', question, answers: [...answers], correctIndex: opts.correctIndex ?? 0 }
+      : { type: 'poll', question, answers: [...answers], public: opts.public ?? true, multiple: opts.multiple ?? false };
+    const { quiz: _q, correctIndex: _c, public: _p, multiple: _m, params = {}, ...rest } = opts;
+    return this.sendMedia(chatId, { ...media, ...params }, rest);
+  }
+
+  /**
+   * Create an invite link for a chat (admin rights required).
+   * @param {number|string} chatId
+   * @param {object} [params] `{ expires: Date|number(ms), usageLimit, withApproval }`
+   * @returns {Promise<any>} the created invite link
+   */
+  async createInviteLink(chatId, params = {}) {
+    const raw = this._requireRaw('create invite links');
+    if (typeof raw.createInviteLink !== 'function') {
+      throw new AuthError('underlying client cannot create invite links');
+    }
+    return raw.createInviteLink(chatId, params);
+  }
+
+  /** Fetch basic info about a chat/user (`Chat`/`User` object). */
+  async getChat(chatId) {
+    const raw = this._requireRaw('read chats');
+    if (typeof raw.getChat !== 'function') {
+      throw new AuthError('underlying client cannot read chats');
+    }
+    return raw.getChat(chatId);
+  }
+
+  /**
+   * Collect chat members (Telegram caps member listing around 200).
+   * @param {number|string} chatId
+   * @param {object} [options]
+   * @param {number} [options.limit=200]
+   * @param {string} [options.filter='all'] 'all'|'bots'|'admins'|'banned'|…
+   * @param {string} [options.query=''] name filter for eligible filters
+   * @returns {Promise<any[]>}
+   */
+  async collectChatMembers(chatId, options = {}) {
+    const raw = this._requireRaw('list chat members');
+    if (typeof raw.getChatMembers !== 'function') {
+      throw new AuthError('underlying client cannot list chat members');
+    }
+    const limit = Math.max(0, options.limit ?? 200);
+    const out = [];
+    let offset = 0;
+    while (out.length < limit) {
+      const page = await raw.getChatMembers(chatId, {
+        query: options.query ?? '',
+        filter: options.filter ?? 'all',
+        offset,
+        limit: Math.min(200, limit - out.length),
+      });
+      if (!page?.length) break;
+      out.push(...page);
+      offset += page.length;
+      if (page.length < 1) break;
+    }
+    return out;
+  }
+
   /** Clear the bot's command list for a scope. Bots only. */
   async clearCommands(opts = {}) {
     const raw = this._requireRaw('clear bot commands');

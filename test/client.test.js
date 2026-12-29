@@ -18,7 +18,9 @@ describe('package root', () => {
       'cooldown', 'onlyChatIds', 'TimeoutError',
       'registerCoreCommands', 'AfkManager', 'PagedMenu', 'loginInteractive',
       'loginWithQr', 'loginBot', 'loginWithSession', 'sendTyping',
-      'typingMiddleware', 'fileSink',
+      'typingMiddleware', 'fileSink', 'parseCron', 'nextCronDate',
+      'shutdownAll', 'installGracefulShutdown', 'formatHelp',
+      'registerHelpCommand', 'syncBotCommands', 'parseMessageLink',
     ]) {
       assert.ok(zjs[name] !== undefined, `missing export: ${name}`);
     }

@@ -75,10 +75,10 @@ Unprivileged senders are ignored by `UserbotRouter` before parsing; your own out
 | --- | --- |
 | `z-js` (root) | everything below |
 | `core` | `loadDotEnv`, `loadConfig`, `parseCommand`, `splitArgs`, `createLogger`, `TtlCache`, `DedupeSet`, `RateLimiter`, `SerialQueue`, `Emitter`, guards (`onlyPrivileged`, `onlyPrivate`, `onlyGroup`, …), error types |
-| `core` (advanced) | `retry`/`Backoff` (flood-wait aware), `Scheduler` (delay/every/at), `ConversationManager` (multi-step wizards), `loadPlugins`/`definePlugin`, `paginate`/`pageKeyboard`, `createI18n`, `withTimeout`/`debounce`/`throttle`, `parseDuration`/`parseBytes`/`parseUserRef` |
+| `core` (advanced) | `retry`/`Backoff` (flood-wait aware), `Scheduler` (delay/every/at/**cron**), `parseCron`, `ConversationManager` (multi-step wizards), `loadPlugins`/`definePlugin`, `paginate`/`pageKeyboard`, `createI18n`, `withTimeout`/`debounce`/`throttle`, `parseDuration`/`parseBytes`/`parseUserRef`/`parseMessageLink`, `formatHelp`/`registerHelpCommand`/`syncBotCommands`, `installGracefulShutdown` |
 | `bot` | `BotRouter` — commands, `onCallback`, `onInline`, hears, fallback, middleware; inline result builders (`inlineArticle`, `inlinePhoto`, …) |
 | `userbot` | `UserbotRouter` — privileged filter, `ownerOnly`/`sudoOnly` sugar, command aliases; starter kit: `registerCoreCommands` (.ping/.alive/.id/.sysinfo), `AfkManager` (persisted AFK mode) |
-| `telegram` | `Client` (lazy mtcute; text incl. HTML/Markdown modes, media, albums, downloads, delete/forward/pin, `setCommands`, history, session export/import, typing), `ClientManager` (multi-client, `startAll`/`stopAll`/`broadcast`), `broadcast`/`BroadcastJob`, login helpers (`loginInteractive`, `loginWithQr`, `loginBot`, `loginWithSession`), `typingMiddleware`, `FakeClient` (offline test double) |
+| `telegram` | `Client` (lazy mtcute; text incl. HTML/Markdown modes, media, albums, quick sends — sticker/location/venue/contact/dice/poll, edit media, downloads, delete/forward/pin, `setCommands`, history, members, invite links, session export/import, typing), `ClientManager` (multi-client, `startAll`/`stopAll`/`broadcast`), `broadcast`/`BroadcastJob`, login helpers (`loginInteractive`, `loginWithQr`, `loginBot`, `loginWithSession`), `typingMiddleware`, `FakeClient` (offline test double) |
 | `ui` | HTML format helpers (`bold`, `escapeHtml`, `smallCaps`, `progressBar`, `humanBytes`, `chunkText`, …), `Keyboard`, `ReplyKeyboard`, `Menu` (declarative in-place menus), `PagedMenu` (paginated lists) |
 | `storage` | `JsonStore` — debounced, atomic JSON key/value file store |
 
@@ -124,7 +124,7 @@ src/
   storage/    JsonStore (debounced, atomic writes)
 examples/     01 bot · 02 userbot · 03 multi-client · 04 menu · 05 OTP login
               06 conversation · 07 broadcast+scheduler · 08 plugins · 09 offline testing
-              10 userbot kit
+              10 userbot kit · 11 cron + help + graceful shutdown
 test/         node:test suites (no network)
 ```
 
