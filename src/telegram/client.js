@@ -2967,4 +2967,71 @@ export class Client {
     if (typeof raw.pinMessage === 'function') return raw.pinMessage({ ...target, ...params });
     throw new AuthError('underlying client cannot pin messages');
   }
+  // ── Low-level & missing public mtcute surface ──────────────────────
+
+  /** Open the raw connection to Telegram (normally handled by start()). */
+  async connect() { return this._delegate('connect', 'connect'); }
+
+  /** Close the raw connection (normally handled by stop()). */
+  async disconnect() { return this._delegate('disconnect', 'disconnect'); }
+
+  /** Send a raw MTProto request. `request` is a TL object, e.g. `{ _: 'help.getConfig' }`. */
+  async call(request, params) { return this._delegate('call', 'call MTProto', request, params); }
+
+  /** Resolve any peer reference to an InputPeer. */
+  async resolvePeer(peerId, force) { return this._delegate('resolvePeer', 'resolve peers', peerId, force); }
+
+  /** Preload peer data and dialogs so later lookups stay cached. */
+  async prepare() { return this._delegate('prepare', 'prepare the client'); }
+
+  /** Iterate dialogs lazily (sync iterator of Dialog objects). */
+  iterDialogs(params) { return this._delegateSync('iterDialogs', 'iterate dialogs', params); }
+
+  /** Download a file to a Buffer. */
+  async downloadAsBuffer(media, params) { return this._delegate('downloadAsBuffer', 'download media', media, params); }
+
+  /** Download a file as a Node.js readable stream. */
+  downloadAsNodeStream(media, params) { return this._delegateSync('downloadAsNodeStream', 'download media', media, params); }
+
+  /** Edit a message by its id (mtcute `editMessage` shape). */
+  async editMessage(params) { return this._delegate('editMessage', 'edit messages', params); }
+
+  /** Delete messages by id in one chat. */
+  async deleteMessagesById(chatId, ids, params) { return this._delegate('deleteMessagesById', 'delete messages', chatId, ids, params); }
+
+  /** Forward messages by id from one chat to another. */
+  async forwardMessagesById(params) { return this._delegate('forwardMessagesById', 'forward messages', params); }
+
+  /** Members of a chat, with optional filters and paging. */
+  async getChatMembers(chatId, params) { return this._delegate('getChatMembers', 'read chat members', chatId, params); }
+
+  /** Answer a callback query from an inline button. */
+  async answerCallbackQuery(queryId, params) { return this._delegate('answerCallbackQuery', 'answer callbacks', queryId, params); }
+
+  /** Answer an inline query with results. */
+  async answerInlineQuery(queryId, results, params) { return this._delegate('answerInlineQuery', 'answer inline queries', queryId, results, params); }
+
+  /** Read the bot command list for a scope. */
+  async getMyCommands(params) { return this._delegate('getMyCommands', 'read bot commands', params); }
+
+  /** Set the bot command list for a scope. */
+  async setMyCommands(commands, params) { return this._delegate('setMyCommands', 'set bot commands', commands, params); }
+
+  /** Compute SRP parameters for the 2FA password check. */
+  async computeSrpParams(request, password) { return this._delegate('computeSrpParams', 'compute SRP', request, password); }
+
+  /** Compute a new 2FA password hash. */
+  async computeNewPasswordHash(algo, password) { return this._delegate('computeNewPasswordHash', 'compute password hash', algo, password); }
+
+  /** Move the primary connection to another data center. */
+  async changePrimaryDc(dcId) { return this._delegate('changePrimaryDc', 'change DC', dcId); }
+
+  /** Current primary data center id. */
+  getPrimaryDcId() { return this._delegateSync('getPrimaryDcId', 'read DC'); }
+
+  /** Number of connections in the DC pool. */
+  getPoolSize() { return this._delegateSync('getPoolSize', 'read pool size'); }
+
+  /** API credentials in use (id and hash). */
+  getApiCredentials() { return this._delegateSync('getApiCredentials', 'read API credentials'); }
 }

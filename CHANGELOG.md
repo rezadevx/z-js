@@ -3,6 +3,22 @@
 All notable changes to z-js are documented here. This project follows
 [Semantic Versioning](https://semver.org).
 
+## [0.10.0] - 2026-12-30
+
+- Full public mtcute surface: 20+ previously missing methods are now
+  wrapped as thin delegations (`connect`, `disconnect`, `call`,
+  `resolvePeer`, `prepare`, `iterDialogs`, `downloadAsBuffer`,
+  `downloadAsNodeStream`, `editMessage`, `deleteMessagesById`,
+  `forwardMessagesById`, `getChatMembers`, `answerCallbackQuery`,
+  `answerInlineQuery`, `getMyCommands`, `setMyCommands`,
+  `computeSrpParams`, `computeNewPasswordHash`, `changePrimaryDc`,
+  `getPrimaryDcId`, `getPoolSize`, `getApiCredentials`).
+- Internal mtcute helpers (`notify*`, `startUpdatesLoop`, `handleClientUpdate`,
+  `inflate`, `recreateDc`, …) remain intentionally unexposed.
+- Restored the missing `src/storage` module (`JsonStore`, `UserStore`);
+  its `.gitignore` rule was matching `src/storage/` and is now root-anchored.
+- New runtime tests for the delegation layer (179 tests total).
+
 ## [0.9.0] - 2026-12-29
 
 - TypeScript declaration files (`dist/*.d.ts`, generated from JSDoc via
