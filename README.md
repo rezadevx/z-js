@@ -16,7 +16,7 @@ Lightweight, modern, multi-client Telegram **userbot + bot** library for Node.js
 npm install z-js
 ```
 
-Requires Node.js **20+**.
+Requires Node.js **20+**. TypeScript declarations are included (generated from JSDoc; see `npm run types`), and the full generated API reference lives in [`docs/API.md`](docs/API.md).
 
 ## Quick start — bot
 
@@ -133,9 +133,13 @@ test/         node:test suites (no network)
 ## Development
 
 ```bash
-npm test    # unit tests (node --test, no network)
+npm test    # unit tests (node --test, no network; includes runtime API-parity check vs mtcute)
 npm run check   # syntax-check every .js file
+npm run docs    # regenerate docs/API.md from JSDoc
+npm run types   # regenerate TypeScript declarations in dist/
 ```
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 

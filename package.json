@@ -1,27 +1,58 @@
 {
   "name": "z-js",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "z-js — lightweight, modern, multi-client Telegram userbot + bot library for Node.js (powered by mtcute).",
   "type": "module",
   "main": "src/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.js",
-    "./core": "./src/core/index.js",
-    "./ui": "./src/ui/index.js",
-    "./storage": "./src/storage/index.js",
-    "./client": "./src/telegram/client.js",
-    "./bot": "./src/bot/router.js",
-    "./userbot": "./src/userbot/router.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./src/core/index.js"
+    },
+    "./ui": {
+      "types": "./dist/ui/index.d.ts",
+      "default": "./src/ui/index.js"
+    },
+    "./storage": {
+      "types": "./dist/storage/index.d.ts",
+      "default": "./src/storage/index.js"
+    },
+    "./client": {
+      "types": "./dist/telegram/client.d.ts",
+      "default": "./src/telegram/client.js"
+    },
+    "./telegram": {
+      "types": "./dist/telegram/index.d.ts",
+      "default": "./src/telegram/index.js"
+    },
+    "./bot": {
+      "types": "./dist/bot/router.d.ts",
+      "default": "./src/bot/router.js"
+    },
+    "./userbot": {
+      "types": "./dist/userbot/router.d.ts",
+      "default": "./src/userbot/router.js"
+    }
   },
   "sideEffects": false,
   "files": [
     "src",
+    "dist",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
     "check": "find src examples test -name '*.js' -exec node --check {} \\;",
+    "docs": "node scripts/gen-api-docs.js",
+    "types": "tsc -p tsconfig.types.json",
+    "prepare": "npm run types",
+    "prepack": "npm run types",
     "example:bot": "node examples/01-bot-basic.js",
     "example:userbot": "node examples/02-userbot.js",
     "example:multi": "node examples/03-multi-client.js",
@@ -52,5 +83,8 @@
   },
   "dependencies": {
     "@mtcute/node": "^0.32.9"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
   }
 }

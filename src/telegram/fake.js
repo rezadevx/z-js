@@ -37,6 +37,7 @@ export class FakeClient {
     this.inlineAnswers = [];
     /** @type {Array<{ method: string, args: any[] }>} every raw call, in order */
     this.calls = [];
+    /** @type {any} */
     this._me = options.me ?? {
       id: options.meId ?? 999000,
       username: 'fake_bot',

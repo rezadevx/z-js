@@ -83,7 +83,10 @@ export class Router {
     return this._commands.size;
   }
 
-  /** Register global middleware (runs for every matched handler). Chainable. */
+  /**
+   * Register global middleware (runs for every matched handler). Chainable.
+   * @param {Middleware} middleware
+   */
   use(middleware) {
     if (typeof middleware !== 'function') throw new HandlerError('middleware must be a function');
     this._middleware.push(middleware);
@@ -94,6 +97,14 @@ export class Router {
    * Register a command handler.
    * Signatures: `command(name, handler)` / `command(name, options, handler)`
    * where options may carry `middleware` and/or `guards` (arrays).
+   * @overload
+   * @param {string} name
+   * @param {Handler} handler
+   * @returns {this}
+   * @overload
+   * @param {string} name
+   * @param {object} options
+   * @param {Handler} handler
    * @returns {this}
    */
   command(name, ...args) {
@@ -129,6 +140,14 @@ export class Router {
    * Register a handler for non-command text.
    * String patterns match the whole trimmed text case-insensitively;
    * RegExp patterns are tested against the raw text (`ctx.match` holds the result).
+   * @overload
+   * @param {string|RegExp} pattern
+   * @param {Handler} handler
+   * @returns {this}
+   * @overload
+   * @param {string|RegExp} pattern
+   * @param {object} options
+   * @param {Handler} handler
    * @returns {this}
    */
   hears(pattern, ...args) {
@@ -143,7 +162,10 @@ export class Router {
     return this;
   }
 
-  /** Handler for messages that matched no command/hears. Chainable. */
+  /**
+   * Handler for messages that matched no command/hears. Chainable.
+   * @param {Handler} handler
+   */
   fallback(handler) {
     if (typeof handler !== 'function') throw new HandlerError('fallback handler must be a function');
     this._fallback = handler;

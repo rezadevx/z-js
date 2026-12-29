@@ -8,6 +8,7 @@ storage/
 *.log
 logs/
 coverage/
+dist/
 .DS_Store
 Thumbs.db
 .vscode/

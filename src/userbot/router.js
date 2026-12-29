@@ -68,6 +68,14 @@ export class UserbotRouter extends Router {
    * @example
    * router.command('ping', async (ctx) => ctx.reply('pong'))
    * router.command('restart', { ownerOnly: true }, async (ctx) => { ... })
+   * @overload
+   * @param {string} name
+   * @param {import('../core/router.js').Handler} handler
+   * @returns {this}
+   * @overload
+   * @param {string} name
+   * @param {object} options
+   * @param {import('../core/router.js').Handler} handler
    * @returns {this}
    */
   command(name, ...args) {

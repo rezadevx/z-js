@@ -8,6 +8,8 @@ import { Router, routeMiddleware, splitRegistration } from '../core/router.js';
 import { Context } from '../core/context.js';
 import { HandlerError } from '../core/errors.js';
 
+/** @typedef {import('../core/router.js').Handler} Handler */
+
 function compileCallbackPattern(pattern) {
   if (pattern instanceof RegExp) {
     return (data) => {
@@ -46,6 +48,14 @@ export class BotRouter extends Router {
    * Pattern: string = data prefix, RegExp = tested against the data
    * (`ctx.match` holds the result), function = predicate over the data.
    * Signatures: `onCallback(pattern, handler)` / `onCallback(pattern, options, handler)`.
+   * @overload
+   * @param {string|RegExp|Function} pattern
+   * @param {Handler} handler
+   * @returns {this}
+   * @overload
+   * @param {string|RegExp|Function} pattern
+   * @param {object} options
+   * @param {Handler} handler
    * @returns {this}
    */
   onCallback(pattern, ...args) {
@@ -63,6 +73,12 @@ export class BotRouter extends Router {
    * order; the first one handles the query. Answer it with
    * `ctx.answerInline(results)`.
    * Signatures: `onInline(handler)` / `onInline(options, handler)`.
+   * @overload
+   * @param {Handler} handler
+   * @returns {this}
+   * @overload
+   * @param {object} options
+   * @param {Handler} handler
    * @returns {this}
    */
   onInline(...args) {
