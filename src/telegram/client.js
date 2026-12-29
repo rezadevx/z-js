@@ -1318,6 +1318,1588 @@ export class Client {
     return raw.downloadAsBuffer(location, params);
   }
 
+  // ── Full-API delegation helpers ────────────────────────────────────
+  // Everything below is thin, faithful delegation to the equally-named
+  // mtcute method (argument shapes documented per method), so the whole
+  // high-level surface is reachable through one consistent client.
+
+  /** Delegate to a raw mtcute method, with a friendly not-started error. */
+  async _delegate(name, action, ...args) {
+    const raw = this._requireRaw(action);
+    const fn = raw[name];
+    if (typeof fn !== 'function') throw new AuthError(`underlying client does not support ${name}()`);
+    return fn.apply(raw, args);
+  }
+
+  /** Synchronous variant of {@link Client#_delegate} (iterators, sync checks). */
+  _delegateSync(name, action, ...args) {
+    const raw = this._requireRaw(action);
+    const fn = raw[name];
+    if (typeof fn !== 'function') throw new AuthError(`underlying client does not support ${name}()`);
+    return fn.apply(raw, args);
+  }
+
+  /** Build an InputMessageId target from chat + message id (or pass objects through). */
+  _msgTarget(chatIdOrMessage, messageId) {
+    if (chatIdOrMessage !== null && typeof chatIdOrMessage === 'object' && messageId === undefined) {
+      return chatIdOrMessage; // already a Message or { chatId, message }
+    }
+    return { chatId: chatIdOrMessage, message: messageId };
+  }
+
+  // ── Auth & password (none-interactive primitives) ──────────────────
+
+  /** Hint of the current 2FA password, if one is set. */
+  async getPasswordHint() { return this._delegate('getPasswordHint', 'read password hint'); }
+
+  /** Whether the given 2FA password matches (string or params object). */
+  async checkPassword(passwordOrParams) {
+    const params = typeof passwordOrParams === 'string' ? { password: passwordOrParams } : passwordOrParams;
+    return this._delegate('checkPassword', 'check password', params);
+  }
+
+  /** Recover a forgotten 2FA password with an email recovery code. */
+  async recoverPassword(recoveryCodeOrParams) {
+    const params = typeof recoveryCodeOrParams === 'string'
+      ? { recoveryCode: recoveryCodeOrParams }
+      : recoveryCodeOrParams;
+    return this._delegate('recoverPassword', 'recover password', params);
+  }
+
+  /** Request a fresh recovery email code. */
+  async sendRecoveryCode() { return this._delegate('sendRecoveryCode', 'request recovery code'); }
+
+  /** Cancel a pending password-recovery email. */
+  async cancelPasswordEmail() { return this._delegate('cancelPasswordEmail', 'cancel recovery email'); }
+
+  /** Resend the password-recovery email. */
+  async resendPasswordEmail() { return this._delegate('resendPasswordEmail', 'resend recovery email'); }
+
+  /** Confirm a new password-recovery email address by code. */
+  async verifyPasswordEmail(code) { return this._delegate('verifyPasswordEmail', 'verify password email', code); }
+
+  /** Change the 2FA password. Accepts `(current, next, hint?)` or a params object. */
+  async changeCloudPassword(currentOrParams, nextPassword, newHint) {
+    const params = typeof currentOrParams === 'string'
+      ? { currentPassword: currentOrParams, newPassword: String(nextPassword ?? ''), newHint }
+      : currentOrParams;
+    return this._delegate('changeCloudPassword', 'change password', params);
+  }
+
+  /** Enable 2FA. Accepts `(password, hint?)` or a params object. */
+  async enableCloudPassword(passwordOrParams, hint) {
+    const params = typeof passwordOrParams === 'string'
+      ? { password: passwordOrParams, hint }
+      : passwordOrParams;
+    return this._delegate('enableCloudPassword', 'enable password', params);
+  }
+
+  /** Remove 2FA entirely (password required). */
+  async removeCloudPassword(password) { return this._delegate('removeCloudPassword', 'remove password', password); }
+
+  /** Send a login code to a phone. Returns SentCode (or the user if already authorized). */
+  async sendCode(phoneOrParams, params) {
+    const merged = typeof phoneOrParams === 'string' ? { phone: phoneOrParams, ...params } : phoneOrParams;
+    return this._delegate('sendCode', 'send login code', merged);
+  }
+
+  /** Resend a login code. Accepts `(phone, phoneCodeHash)` or a params object. */
+  async resendCode(phoneOrParams, phoneCodeHash) {
+    const params = typeof phoneOrParams === 'string'
+      ? { phone: phoneOrParams, phoneCodeHash }
+      : phoneOrParams;
+    return this._delegate('resendCode', 'resend login code', params);
+  }
+
+  /** Complete phone login. Params: `{ phone, phoneCodeHash, phoneCode }`. */
+  async signIn(params) { return this._delegate('signIn', 'sign in', params); }
+
+  /** Sign in with a bot token (alternative to start({ botToken })). */
+  async signInBot(token) { return this._delegate('signInBot', 'sign in as bot', token); }
+
+  /** Sign in via QR flow. Params include `qrCodeHandler(url, expires)`. */
+  async signInQr(params) { return this._delegate('signInQr', 'sign in via QR', params); }
+
+  /** Whether a peer object is this account itself. */
+  isSelfPeer(peer) { return this._delegateSync('isSelfPeer', 'check peers', peer); }
+
+  // ── Bots, games, widgets ───────────────────────────────────────────
+
+  /** Answer a bot guest-chat query (bots only). */
+  async answerBotGuestChatQuery(queryId, result) {
+    return this._delegate('answerBotGuestChatQuery', 'answer guest queries', queryId, result);
+  }
+
+  /** Approve/decline a chat join request via a guard bot (bots only). */
+  async answerChatJoinRequestQuery(queryId, answer) {
+    return this._delegate('answerChatJoinRequestQuery', 'answer join requests', queryId, answer);
+  }
+
+  /** Answer a pre-checkout query for payments (bots only). */
+  async answerPreCheckoutQuery(queryId, params) {
+    return this._delegate('answerPreCheckoutQuery', 'answer pre-checkout', queryId, params);
+  }
+
+  /** Check whether a bot username is available/too taken. */
+  async checkBotUsername(username, params) {
+    return this._delegate('checkBotUsername', 'check bot usernames', username, params);
+  }
+
+  /** Create a new bot under a manager bot (bots only). Params forwarded. */
+  async createBot(params) { return this._delegate('createBot', 'create bots', params); }
+
+  /** Add an additional username to a bot you own. */
+  async addBotUsername(botId, username) {
+    return this._delegate('addBotUsername', 'manage bot usernames', botId, username);
+  }
+
+  /** Remove an additional username from a bot you own. */
+  async removeBotUsername(botId, username) {
+    return this._delegate('removeBotUsername', 'manage bot usernames', botId, username);
+  }
+
+  /** Current menu button configured for a user (bots only). */
+  async getBotMenuButton(user) { return this._delegate('getBotMenuButton', 'read menu buttons', user); }
+
+  /** Set the menu button shown to a user (bots only). */
+  async setBotMenuButton(user, button) {
+    return this._delegate('setBotMenuButton', 'set menu buttons', user, button);
+  }
+
+  /** Simulate a callback button press and get the answer (users only). */
+  async getCallbackAnswer(params) { return this._delegate('getCallbackAnswer', 'simulate callbacks', params); }
+
+  /** Fetch the message behind a callback query (bots only). */
+  async getCallbackQueryMessage(id) {
+    return this._delegate('getCallbackQueryMessage', 'resolve callback messages', id);
+  }
+
+  /** High scores for a game message. Accepts `(chatId, messageId, userId?)` or a params object. */
+  async getGameHighScores(chatIdOrParams, messageId, userId) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object' && ('chatId' in chatIdOrParams || 'message' in chatIdOrParams))
+      ? chatIdOrParams
+      : { ...this._msgTarget(chatIdOrParams, messageId), userId };
+    return this._delegate('getGameHighScores', 'read game scores', params);
+  }
+
+  /** High scores for an inline game message. */
+  async getInlineGameHighScores(messageId, userId) {
+    return this._delegate('getInlineGameHighScores', 'read game scores', messageId, userId);
+  }
+
+  /** Set a game score on a chat message. Accepts positional or params form. */
+  async setGameScore(chatIdOrParams, messageId, userId, score, opts = {}) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object' && ('chatId' in chatIdOrParams || 'message' in chatIdOrParams))
+      ? chatIdOrParams
+      : { ...this._msgTarget(chatIdOrParams, messageId), userId, score, ...opts };
+    return this._delegate('setGameScore', 'set game scores', params);
+  }
+
+  /** Set a game score on an inline message. */
+  async setInlineGameScore(messageId, userId, score, opts = {}) {
+    return this._delegate('setInlineGameScore', 'set game scores', { messageId, userId, score, ...opts });
+  }
+
+  /** Managed-bot access settings for a bot id. */
+  async getManagedBotAccessSettings(botId) {
+    return this._delegate('getManagedBotAccessSettings', 'read managed bots', botId);
+  }
+
+  /** Update managed-bot access settings. */
+  async setManagedBotAccessSettings(botId, params) {
+    return this._delegate('setManagedBotAccessSettings', 'edit managed bots', botId, params);
+  }
+
+  /** Token of a managed bot (optionally revoked/regenerated). */
+  async getManagedBotToken(botId, params) {
+    return this._delegate('getManagedBotToken', 'read managed bots', botId, params);
+  }
+
+  /** Get a prepared keyboard button object by id (users only). */
+  async getPreparedKeyboardButton(botId, preparedId) {
+    return this._delegate('getPreparedKeyboardButton', 'resolve keyboard buttons', botId, preparedId);
+  }
+
+  /** Prepare a keyboard button for sharing (users only). Returns prepared id. */
+  async prepareKeyboardButton(userId, button) {
+    return this._delegate('prepareKeyboardButton', 'prepare keyboard buttons', userId, button);
+  }
+
+  /** Prepare an inline message for sending in another chat (users only). */
+  async prepareInlineMessage(params) {
+    return this._delegate('prepareInlineMessage', 'prepare inline messages', params);
+  }
+
+  /** Grant/revoke a bot's emoji-status permission (users only). */
+  async toggleEmojiStatusPermission(userId, allow) {
+    return this._delegate('toggleEmojiStatusPermission', 'toggle emoji permissions', { userId, allow });
+  }
+
+  /** Open a webview (users only). `params` forwarded as-is. */
+  async openWebview(params) { return this._delegate('openWebview', 'open webviews', params); }
+
+  /** Open the join-confirmation webview returned by joinChat (users only). */
+  async openJoinChatWebview(params) {
+    return this._delegate('openJoinChatWebview', 'open webviews', params);
+  }
+
+  /** Close an opened webview. */
+  async closeWebview(webview) { return this._delegate('closeWebview', 'close webviews', webview); }
+
+  /** Answer a widget query with a result string (bots, widget context). */
+  async answerWidgetQuery(queryId, result) {
+    return this._delegate('answerWidgetQuery', 'answer widget queries', queryId, result);
+  }
+
+  /** Decode a widget's HTML payload to a string. */
+  decodeWidgetHtml(widget) { return this._delegateSync('decodeWidgetHtml', 'decode widgets', widget); }
+
+  /** Update an inline message's widget data. */
+  async editInlineMessageWidgetData(params) {
+    return this._delegate('editInlineMessageWidgetData', 'edit widget data', params);
+  }
+
+  /** Update a message's widget data. Accepts `(chatId, messageId, params?)` or params. */
+  async editMessageWidgetData(chatIdOrParams, messageId, params = {}) {
+    const merged = (chatIdOrParams && typeof chatIdOrParams === 'object' && ('chatId' in chatIdOrParams || 'message' in chatIdOrParams))
+      ? chatIdOrParams
+      : { ...this._msgTarget(chatIdOrParams, messageId), ...params };
+    return this._delegate('editMessageWidgetData', 'edit widget data', merged);
+  }
+
+  /** Update shared widget state by widget id. */
+  async editSharedWidgetData(params) {
+    return this._delegate('editSharedWidgetData', 'edit widget data', params);
+  }
+
+  /** Fetch shared widget state (null when unchanged). Accepts positional or params. */
+  async getWidgetPublicData(chatIdOrParams, messageId, params = {}) {
+    const merged = (chatIdOrParams && typeof chatIdOrParams === 'object' && ('chatId' in chatIdOrParams || 'message' in chatIdOrParams))
+      ? chatIdOrParams
+      : { ...this._msgTarget(chatIdOrParams, messageId), ...params };
+    return this._delegate('getWidgetPublicData', 'read widget data', merged);
+  }
+
+  /** Ask a widget query and wait for the bot's answer. Accepts positional or params. */
+  async getWidgetQueryAnswer(chatIdOrParams, messageId, data, params = {}) {
+    const merged = (chatIdOrParams && typeof chatIdOrParams === 'object' && ('chatId' in chatIdOrParams || 'message' in chatIdOrParams))
+      ? chatIdOrParams
+      : { ...this._msgTarget(chatIdOrParams, messageId), data, ...params };
+    return this._delegate('getWidgetQueryAnswer', 'query widgets', merged);
+  }
+
+  // ── Chats, communities, folders (extended) ─────────────────────────
+
+  /** Add members to a chat (optionally forwarding recent history). */
+  async addChatMembers(chatId, users, params) {
+    return this._delegate('addChatMembers', 'add chat members', chatId, users, params);
+  }
+
+  /** Delete a participant's messages in a chat (admin rights required). */
+  async deleteUserHistory(chatIdOrParams, participantId) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object')
+      ? chatIdOrParams
+      : { chatId: chatIdOrParams, participantId };
+    return this._delegate('deleteUserHistory', 'delete user history', params);
+  }
+
+  /** Edit a member's admin rank/title in a chat. */
+  async editChatMemberRank(chatIdOrParams, participantId, rank) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object')
+      ? chatIdOrParams
+      : { chatId: chatIdOrParams, participantId, rank };
+    return this._delegate('editChatMemberRank', 'edit member ranks', params);
+  }
+
+  /** Event log entries of a chat (admin actions, joins, edits…). */
+  async getChatEventLog(chatId, params) {
+    return this._delegate('getChatEventLog', 'read chat events', chatId, params);
+  }
+
+  /** Async iterator over the chat event log. */
+  iterChatEventLog(chatId, params) {
+    return this._delegateSync('iterChatEventLog', 'read chat events', chatId, params);
+  }
+
+  /** Preview a chat by invite link (title, participants count, …). */
+  async getChatPreview(inviteLink) {
+    return this._delegate('getChatPreview', 'preview chats', inviteLink);
+  }
+
+  /** Fetch several chats at once (nulls for inaccessible ones). */
+  async getChats(chatIds) { return this._delegate('getChats', 'read chats', chatIds); }
+
+  /** Fetch several peers (users/chats) at once. */
+  async getPeers(chatIds) { return this._delegate('getPeers', 'read peers', chatIds); }
+
+  /** Who becomes creator after the owner leaves (owner = current account). */
+  async getCreatorAfterLeave(chatId) {
+    return this._delegate('getCreatorAfterLeave', 'read chats', chatId);
+  }
+
+  /** Author of a message (users only). Accepts `(chatId, messageId)` or a Message. */
+  async getMessageAuthor(chatIdOrMessage, messageId) {
+    const target = this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('getMessageAuthor', 'read message authors', target);
+  }
+
+  /** Similar public channels to a given channel. */
+  async getSimilarChannels(channel) {
+    return this._delegate('getSimilarChannels', 'find similar channels', channel);
+  }
+
+  /** Reorder a peer's usernames. */
+  async reorderUsernames(peerId, order) {
+    return this._delegate('reorderUsernames', 'reorder usernames', peerId, order);
+  }
+
+  /** Save (or clear with `null`) a message draft in a chat. */
+  async saveDraft(chatId, draft) {
+    return this._delegate('saveDraft', 'save drafts', chatId, draft);
+  }
+
+  /** Update profile accent color (account or chat). `params` forwarded. */
+  async setChatColor(params) { return this._delegate('setChatColor', 'set chat colors', params); }
+
+  /** Default permissions for new members. `restrictions` is mtcute's banned-rights object. */
+  async setChatDefaultPermissions(chatId, restrictions) {
+    return this._delegate('setChatDefaultPermissions', 'set chat permissions', chatId, restrictions);
+  }
+
+  /** Auto-delete period (seconds) for new messages in a chat. */
+  async setChatTtl(chatId, period) {
+    return this._delegate('setChatTtl', 'set chat TTL', chatId, period);
+  }
+
+  /** Enable/disable content protection (forwarding/saving) in a chat. */
+  async toggleContentProtection(chatId, enabled, params) {
+    return this._delegate('toggleContentProtection', 'toggle content protection', chatId, enabled, params);
+  }
+
+  /** Toggle a Fragment username on a peer. `params` forwarded. */
+  async toggleFragmentUsername(params) {
+    return this._delegate('toggleFragmentUsername', 'toggle Fragment usernames', params);
+  }
+
+  /** Toggle join-request approval mode (guard-bot groups). */
+  async toggleJoinRequests(chatId, enabled, params) {
+    return this._delegate('toggleJoinRequests', 'toggle join requests', chatId, enabled, params);
+  }
+
+  /** Toggle "only members can send messages" for anonymous-group chats. */
+  async toggleJoinToSend(chatId, enabled) {
+    return this._delegate('toggleJoinToSend', 'toggle join-to-send', chatId, enabled);
+  }
+
+  /** Transfer chat ownership. Accepts `(chatId, newOwnerId)` or a params object. */
+  async transferChatOwnership(chatIdOrParams, newOwnerId) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object')
+      ? chatIdOrParams
+      : { chatId: chatIdOrParams, newOwnerId };
+    return this._delegate('transferChatOwnership', 'transfer ownership', params);
+  }
+
+  /** Remove restrictions from a member (unban with content restore). */
+  async unrestrictChatMember(chatIdOrParams, participantId) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object')
+      ? chatIdOrParams
+      : { chatId: chatIdOrParams, participantId };
+    return this._delegate('unrestrictChatMember', 'unrestrict members', params);
+  }
+
+  /** Ban a participant from a community (all linked chats). */
+  async banCommunityParticipant(communityIdOrParams, participantId, params = {}) {
+    const merged = (communityIdOrParams && typeof communityIdOrParams === 'object')
+      ? communityIdOrParams
+      : { communityId: communityIdOrParams, participantId, ...params };
+    return this._delegate('banCommunityParticipant', 'moderate communities', merged);
+  }
+
+  /** Unban a participant from a community. */
+  async unbanCommunityParticipant(communityIdOrParams, participantId) {
+    const params = (communityIdOrParams && typeof communityIdOrParams === 'object')
+      ? communityIdOrParams
+      : { communityId: communityIdOrParams, participantId };
+    return this._delegate('unbanCommunityParticipant', 'moderate communities', params);
+  }
+
+  /** Create a community linking an existing chat. `params` forwarded. */
+  async createCommunity(params) { return this._delegate('createCommunity', 'create communities', params); }
+
+  /** Pending link requests to a community (one page). */
+  async getCommunityLinkRequests(communityId, params) {
+    return this._delegate('getCommunityLinkRequests', 'read communities', communityId, params);
+  }
+
+  /** Collect pending community link requests across pages. */
+  async collectCommunityLinkRequests(communityId, options = {}) {
+    const limit = Math.max(0, options.limit ?? 100);
+    const out = [];
+    let offset;
+    while (out.length < limit) {
+      const page = await this.getCommunityLinkRequests(communityId, {
+        limit: Math.min(100, limit - out.length),
+        offset,
+      });
+      if (!page?.length) break;
+      out.push(...page);
+      offset = page.next;
+      if (!offset) break;
+    }
+    return out;
+  }
+
+  /** Chats of a community participant. `params` forwarded. */
+  async getCommunityParticipantChats(params) {
+    return this._delegate('getCommunityParticipantChats', 'read communities', params);
+  }
+
+  /** Communities this account belongs to. */
+  async getJoinedCommunities() {
+    return this._delegate('getJoinedCommunities', 'read communities');
+  }
+
+  /** Approve/decline one community link request. */
+  async hideCommunityLinkRequest(communityIdOrParams, peerId, action) {
+    const params = (communityIdOrParams && typeof communityIdOrParams === 'object')
+      ? communityIdOrParams
+      : { communityId: communityIdOrParams, peerId, action };
+    return this._delegate('hideCommunityLinkRequest', 'moderate communities', params);
+  }
+
+  /** Approve/decline ALL pending community link requests. */
+  async hideAllCommunityLinkRequests(communityIdOrParams, action) {
+    const params = (communityIdOrParams && typeof communityIdOrParams === 'object')
+      ? communityIdOrParams
+      : { communityId: communityIdOrParams, action };
+    return this._delegate('hideAllCommunityLinkRequests', 'moderate communities', params);
+  }
+
+  /** Link a chat to a community (or update its visibility). */
+  async linkCommunityPeer(communityIdOrParams, peerId, params = {}) {
+    const merged = (communityIdOrParams && typeof communityIdOrParams === 'object')
+      ? communityIdOrParams
+      : { communityId: communityIdOrParams, peerId, ...params };
+    return this._delegate('linkCommunityPeer', 'link communities', merged);
+  }
+
+  /** Unlink a chat from a community. */
+  async unlinkCommunityPeer(communityIdOrParams, peerId) {
+    const params = (communityIdOrParams && typeof communityIdOrParams === 'object')
+      ? communityIdOrParams
+      : { communityId: communityIdOrParams, peerId };
+    return this._delegate('unlinkCommunityPeer', 'link communities', params);
+  }
+
+  /** Collapse/expand a community in the chat list. */
+  async toggleCommunityCollapsed(communityIdOrParams, collapsed) {
+    const params = (communityIdOrParams && typeof communityIdOrParams === 'object')
+      ? communityIdOrParams
+      : { communityId: communityIdOrParams, collapsed };
+    return this._delegate('toggleCommunityCollapsed', 'toggle communities', params);
+  }
+
+  /** Export a no-paid-messages token for a user (params forwarded). */
+  async exportNoPaidMessagesToken(params) {
+    return this._delegate('exportNoPaidMessagesToken', 'export paid-message tokens', params);
+  }
+
+  /** Import a no-paid-messages token to message a user for free. */
+  async importNoPaidMessagesToken(userId, token) {
+    return this._delegate('importNoPaidMessagesToken', 'import paid-message tokens', userId, token);
+  }
+
+  /** Attach a note to a contact. */
+  async setContactNote(userId, note) {
+    return this._delegate('setContactNote', 'set contact notes', userId, note);
+  }
+
+  // ── Folders ────────────────────────────────────────────────────────
+
+  /** Create a dialog folder. `folder` is a TL dialog-filter object (title required). */
+  async createFolder(folder) { return this._delegate('createFolder', 'create folders', folder); }
+
+  /** Delete a folder by id/filter object. */
+  async deleteFolder(id) { return this._delegate('deleteFolder', 'delete folders', id); }
+
+  /** Edit a folder. `params` forwarded (folder/id/title…). */
+  async editFolder(params) { return this._delegate('editFolder', 'edit folders', params); }
+
+  /** Find a folder by title/emoji/id. */
+  async findFolder(params) { return this._delegate('findFolder', 'find folders', params); }
+
+  /** All dialog filters (folders), raw TL shape. */
+  async getFolders() { return this._delegate('getFolders', 'read folders'); }
+
+  /** Dialogs for the given peers (nulls where absent). */
+  async getPeerDialogs(peers) { return this._delegate('getPeerDialogs', 'read dialogs', peers); }
+
+  /** Set the order of folder ids. */
+  async setFoldersOrder(order) { return this._delegate('setFoldersOrder', 'order folders', order); }
+
+  /** Preview a chatlist (folder invite) link. */
+  async getChatlistPreview(link) { return this._delegate('getChatlistPreview', 'preview chatlists', link); }
+
+  // ── Ephemeral messages & welcome messages ──────────────────────────
+
+  /** Delete an ephemeral (guest-chat) message. `params` forwarded. */
+  async deleteEphemeralMessage(params) {
+    return this._delegate('deleteEphemeralMessage', 'delete ephemeral messages', params);
+  }
+
+  /** Edit an ephemeral message. `params` forwarded. */
+  async editEphemeralMessage(params) {
+    return this._delegate('editEphemeralMessage', 'edit ephemeral messages', params);
+  }
+
+  /** Answer data for an ephemeral callback query. `params` forwarded. */
+  async getEphemeralCallbackAnswer(params) {
+    return this._delegate('getEphemeralCallbackAnswer', 'answer ephemeral callbacks', params);
+  }
+
+  /** Welcome messages configured for guest chats in a chat. */
+  async getWelcomeMessages(chatId) {
+    return this._delegate('getWelcomeMessages', 'read welcome messages', chatId);
+  }
+
+  /** Delete one welcome message of a chat. */
+  async deleteWelcomeMessage(chatId, messageId) {
+    return this._delegate('deleteWelcomeMessage', 'delete welcome messages', chatId, messageId);
+  }
+
+  /** Delete all welcome messages of a chat. */
+  async deleteAllWelcomeMessages(chatId) {
+    return this._delegate('deleteAllWelcomeMessages', 'delete welcome messages', chatId);
+  }
+
+  /**
+   * Send an ephemeral (guest-chat) message.
+   * `chatId` may be `null` for guest chats. `opts.parseMode` applies to text.
+   */
+  async sendEphemeralMessage(chatId, receiverId, text, opts = {}) {
+    const { parseMode, ...params } = opts;
+    return this._delegate('sendEphemeralMessage', 'send ephemeral messages', chatId, receiverId, parseText(this._mtcute, text, parseMode), params);
+  }
+
+  /** Resolve keyboard→replyMarkup for send-variant opts, returning { parseMode, params }. */
+  _prepSendOpts(opts = {}) {
+    const { parseMode, keyboard, replyKeyboard, ...params } = opts;
+    if (params.replyMarkup === undefined) {
+      if (replyKeyboard !== undefined) {
+        const rows = typeof replyKeyboard.build === 'function' ? replyKeyboard.build() : replyKeyboard;
+        if (Array.isArray(rows) && rows.length) params.replyMarkup = toReplyMarkup(rows, this._mtcute);
+      } else if (keyboard !== undefined) {
+        const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
+        if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+      }
+    }
+    return { parseMode, params };
+  }
+
+  /** Parse an opts.caption (when present) according to parseMode. */
+  _prepCaption(opts = {}) {
+    const { parseMode, params } = this._prepSendOpts(opts);
+    if (params.caption !== undefined) params.caption = parseText(this._mtcute, params.caption, parseMode);
+    return params;
+  }
+
+  // ── Message-relative sends (answer/comment/reply/quote) ────────────
+
+  /** Send text to the same chat as `message`. */
+  async answerText(message, text, opts = {}) {
+    const { parseMode, params } = this._prepSendOpts(opts);
+    return this._delegate('answerText', 'answer messages', message, parseText(this._mtcute, text, parseMode), params);
+  }
+
+  /** Send a text comment under `message` (channel discussion). */
+  async commentText(message, text, opts = {}) {
+    const { parseMode, params } = this._prepSendOpts(opts);
+    return this._delegate('commentText', 'comment messages', message, parseText(this._mtcute, text, parseMode), params);
+  }
+
+  /** Send text in reply to `message`. */
+  async replyText(message, text, opts = {}) {
+    const { parseMode, params } = this._prepSendOpts(opts);
+    return this._delegate('replyText', 'reply to messages', message, parseText(this._mtcute, text, parseMode), params);
+  }
+
+  /** Reply quoting `text` from `message` (quote fields via opts). */
+  async quoteWithText(message, text, opts = {}) {
+    const { parseMode, params } = this._prepSendOpts(opts);
+    return this._delegate('quoteWithText', 'quote messages', message, { ...params, text: parseText(this._mtcute, text, parseMode) });
+  }
+
+  /** Send media to the same chat as `message`. */
+  async answerMedia(message, media, opts = {}) {
+    return this._delegate('answerMedia', 'answer media', message, media, this._prepCaption(opts));
+  }
+
+  /** Send media as a comment under `message`. */
+  async commentMedia(message, media, opts = {}) {
+    return this._delegate('commentMedia', 'comment media', message, media, this._prepCaption(opts));
+  }
+
+  /** Send media in reply to `message`. */
+  async replyMedia(message, media, opts = {}) {
+    return this._delegate('replyMedia', 'reply media', message, media, this._prepCaption(opts));
+  }
+
+  /** Reply quoting `message` with media. */
+  async quoteWithMedia(message, media, opts = {}) {
+    const params = this._prepCaption(opts);
+    return this._delegate('quoteWithMedia', 'quote media', message, { ...params, media });
+  }
+
+  /** Send a media group to the same chat as `message`. */
+  async answerMediaGroup(message, medias, opts = {}) {
+    const { params } = this._prepSendOpts(opts);
+    return this._delegate('answerMediaGroup', 'answer media groups', message, medias, params);
+  }
+
+  /** Send a media group as a comment under `message`. */
+  async commentMediaGroup(message, medias, opts = {}) {
+    const { params } = this._prepSendOpts(opts);
+    return this._delegate('commentMediaGroup', 'comment media groups', message, medias, params);
+  }
+
+  /** Send a media group in reply to `message`. */
+  async replyMediaGroup(message, medias, opts = {}) {
+    const { params } = this._prepSendOpts(opts);
+    return this._delegate('replyMediaGroup', 'reply media groups', message, medias, params);
+  }
+
+  /** Reply quoting `message` with a media group. */
+  async quoteWithMediaGroup(message, medias, opts = {}) {
+    const { params } = this._prepSendOpts(opts);
+    return this._delegate('quoteWithMediaGroup', 'quote media groups', message, { ...params, medias });
+  }
+
+  // ── Copy / forward (object forms) ──────────────────────────────────
+
+  /**
+   * Copy a message without the forward attribution.
+   * Forms: `sendCopy(params)` | `sendCopy(toChatId, fromChatId, messageId, opts?)`.
+   */
+  async sendCopy(toChatIdOrParams, fromChatId, messageId, opts = {}) {
+    const params = (toChatIdOrParams && typeof toChatIdOrParams === 'object' && 'toChatId' in toChatIdOrParams)
+      ? toChatIdOrParams
+      : { toChatId: toChatIdOrParams, fromChatId, message: messageId, ...opts };
+    return this._delegate('sendCopy', 'copy messages', params);
+  }
+
+  /**
+   * Copy a whole message group.
+   * Forms: `sendCopyGroup(params)` | `sendCopyGroup(toChatId, fromChatId, messageIds, opts?)`.
+   */
+  async sendCopyGroup(toChatIdOrParams, fromChatId, messageIds, opts = {}) {
+    const params = (toChatIdOrParams && typeof toChatIdOrParams === 'object' && 'toChatId' in toChatIdOrParams)
+      ? toChatIdOrParams
+      : { toChatId: toChatIdOrParams, fromChatId, messages: messageIds, ...opts };
+    return this._delegate('sendCopyGroup', 'copy message groups', params);
+  }
+
+  /** Forward Message objects (all from one chat) to another chat. */
+  async forwardMessagesObjects(toChatId, messages, opts = {}) {
+    return this._delegate('forwardMessages', 'forward messages', { toChatId, messages, ...opts });
+  }
+
+  /** Delete Message objects (alternative to deleteMessages by id). */
+  async deleteMessagesObjects(messages, params) {
+    return this._delegate('deleteMessages', 'delete messages', messages, params);
+  }
+
+  /** Edit an inline message by id (text/media/markup via params). */
+  async editInlineMessage(messageIdOrParams, params = {}) {
+    const merged = (messageIdOrParams && typeof messageIdOrParams === 'object' && ('messageId' in messageIdOrParams))
+      ? messageIdOrParams
+      : { messageId: messageIdOrParams, ...params };
+    return this._delegate('editInlineMessage', 'edit inline messages', merged);
+  }
+
+  // ── Polls, todos, reactions management ─────────────────────────────
+
+  /** Add a suggested answer to a poll. */
+  async addPollAnswer(chatIdOrMessage, messageId, answer, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('addPollAnswer', 'add poll answers', { ...target, answer, ...opts });
+  }
+
+  /** Delete a suggested poll answer by its option data. */
+  async deletePollAnswer(chatIdOrMessage, messageId, option) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined && option === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('deletePollAnswer', 'delete poll answers', { ...target, option });
+  }
+
+  /** Close a poll. Returns the resulting Poll object. */
+  async closePoll(chatIdOrMessage, messageId, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('closePoll', 'close polls', { ...target, ...opts });
+  }
+
+  /** Latest poll results. `opts.poll` may carry the known poll version. */
+  async getPollResults(chatIdOrMessage, messageId, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('getPollResults', 'read poll results', { ...target, ...opts });
+  }
+
+  /** Poll statistics graph (as data). `opts.dark` for dark-theme styling. */
+  async getPollStats(chatIdOrMessage, messageId, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('getPollStats', 'read poll stats', { ...target, ...opts });
+  }
+
+  /** Append items to a todo-list message. */
+  async appendTodoList(chatIdOrMessage, messageId, items, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('appendTodoList', 'append todo items', { ...target, items, ...opts });
+  }
+
+  /** Mark todo items completed/incomplete. */
+  async toggleTodoCompleted(chatIdOrMessage, messageId, completed, incomplete) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('toggleTodoCompleted', 'toggle todo items', { ...target, completed, incomplete });
+  }
+
+  /** Remove all reactions of a sender from a message. */
+  async deleteMessageReactionsFromSender(chatIdOrMessage, messageId, sender, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('deleteMessageReactionsFromSender', 'delete reactions', { ...target, sender, ...opts });
+  }
+
+  /** Delete a sender's recent reactions in a chat. */
+  async deleteRecentReactionsFromSender(chatId, senderId) {
+    return this._delegate('deleteRecentReactionsFromSender', 'delete reactions', chatId, senderId);
+  }
+
+  /** Reactions of a single message by id. `params`: `{ topicId }` for forums. */
+  async readReactions(chatId, params) {
+    return this._delegate('readReactions', 'read reactions', chatId, params);
+  }
+
+  /** Users who reacted to a message (one page). */
+  async getReactionUsers(chatIdOrMessage, messageId, params = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('getReactionUsers', 'read reaction users', { ...target, ...params });
+  }
+
+  /** Collect users who reacted to a message across pages. */
+  async collectReactionUsers(chatId, messageId, options = {}) {
+    const limit = Math.max(0, options.limit ?? 100);
+    const out = [];
+    let offset;
+    while (out.length < limit) {
+      const page = await this.getReactionUsers(chatId, messageId, {
+        emoji: options.emoji,
+        limit: Math.min(100, limit - out.length),
+        offset,
+      });
+      if (!page?.length) break;
+      out.push(...page);
+      offset = page.next;
+      if (!offset) break;
+    }
+    return out;
+  }
+
+  /** Async iterator over reaction users. */
+  iterReactionUsers(chatIdOrMessage, messageId, params = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegateSync('iterReactionUsers', 'read reaction users', { ...target, ...params });
+  }
+
+  /** Send a paid (stars) reaction to a message. */
+  async sendPaidReaction(chatIdOrMessage, messageId, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('sendPaidReaction', 'send paid reactions', { ...target, ...opts });
+  }
+
+  // ── Scheduled, discussion, facts, misc message reads ───────────────
+
+  /** Delete scheduled messages by id. */
+  async deleteScheduledMessages(chatId, ids) {
+    return this._delegate('deleteScheduledMessages', 'delete scheduled messages', chatId, ids);
+  }
+
+  /** All scheduled messages in a chat. */
+  async getAllScheduledMessages(chatId) {
+    return this._delegate('getAllScheduledMessages', 'read scheduled messages', chatId);
+  }
+
+  /** Fetch scheduled messages by id. */
+  async getScheduledMessages(chatId, messageIds) {
+    return this._delegate('getScheduledMessages', 'read scheduled messages', chatId, messageIds);
+  }
+
+  /** Send (publish) scheduled messages now. */
+  async sendScheduled(peer, ids) {
+    return this._delegate('sendScheduled', 'send scheduled messages', peer, ids);
+  }
+
+  /** Message effects available for sending (premium/custom). */
+  async getAvailableMessageEffects() {
+    return this._delegate('getAvailableMessageEffects', 'list message effects');
+  }
+
+  /** The discussion-group message linked to a channel post. */
+  async getDiscussionMessage(chatIdOrMessage, messageId) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('getDiscussionMessage', 'read discussion messages', target);
+  }
+
+  /** Fact checks attached to messages (nulls where none). */
+  async getFactCheck(chatId, msgIds) {
+    return this._delegate('getFactCheck', 'read fact checks', chatId, msgIds);
+  }
+
+  /** All messages of an album/group by any member. */
+  async getMessageGroup(chatIdOrMessage, messageId) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('getMessageGroup', 'read message groups', target);
+  }
+
+  /** Reactions for Message objects (nulls where unavailable). */
+  async getMessageReactions(messages) {
+    return this._delegate('getMessageReactions', 'read reactions', messages);
+  }
+
+  /** Reactions for messages by id in one chat. */
+  async getMessageReactionsById(chatId, messages) {
+    return this._delegate('getMessageReactionsById', 'read reactions', chatId, messages);
+  }
+
+  /** Fetch messages from peer cache without resolving peers (advanced). */
+  async getMessagesUnsafe(messageIds, fromReply = false) {
+    return this._delegate('getMessagesUnsafe', 'read messages', messageIds, fromReply);
+  }
+
+  /** The message a given message replies to, if any. */
+  async getReplyTo(message) {
+    return this._delegate('getReplyTo', 'read replies', message);
+  }
+
+  /** Polls with unread votes (one page; `.next` is a numeric offset). */
+  async getUnreadPollVotes(chatId, params) {
+    return this._delegate('getUnreadPollVotes', 'read poll votes', chatId, params);
+  }
+
+  /** Async iterator over polls with unread votes. */
+  iterUnreadPollVotes(chatId, params) {
+    return this._delegateSync('iterUnreadPollVotes', 'read poll votes', chatId, params);
+  }
+
+  /** Mark poll votes as read. */
+  async readPollVotes(chatId, params) {
+    return this._delegate('readPollVotes', 'read poll votes', chatId, params);
+  }
+
+  /** Search messages by hashtag (one page). */
+  async searchHashtag(hashtag, params) {
+    return this._delegate('searchHashtag', 'search hashtags', hashtag, params);
+  }
+
+  /** Async iterator over hashtag search results. */
+  iterSearchHashtag(hashtag, params) {
+    return this._delegateSync('iterSearchHashtag', 'search hashtags', hashtag, params);
+  }
+
+  /** Global search over channel posts (one page). */
+  async searchPostsGlobal(query, params) {
+    return this._delegate('searchPostsGlobal', 'search posts', query, params);
+  }
+
+  /** Unpin every pinned message in a chat (optionally one topic). */
+  async unpinAllMessages(chatId, params) {
+    return this._delegate('unpinAllMessages', 'unpin messages', chatId, params);
+  }
+
+  /** Unpin one message. Accepts `(chatId, messageId)` or a Message/target. */
+  async unpinMessage(chatIdOrMessage, messageId) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('unpinMessage', 'unpin messages', target);
+  }
+
+  /** Approve a suggested post (optionally rescheduling it). */
+  async approveSuggestedPost(chatIdOrMessage, messageId, params = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('approveSuggestedPost', 'approve suggested posts', { ...target, ...params });
+  }
+
+  /** Decline a suggested post, optionally with a comment. */
+  async declineSuggestedPost(chatIdOrMessage, messageId, comment) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    const params = typeof comment === 'object' && comment !== null ? comment : { comment };
+    return this._delegate('declineSuggestedPost', 'decline suggested posts', { ...target, ...params });
+  }
+
+  /** Translate a message to a language (ISO code). Returns entities text. */
+  async translateMessage(chatIdOrMessage, messageId, toLanguage, opts = {}) {
+    const target = (chatIdOrMessage && typeof chatIdOrMessage === 'object' && ('chatId' in chatIdOrMessage || 'message' in chatIdOrMessage) && messageId === undefined)
+      ? chatIdOrMessage
+      : this._msgTarget(chatIdOrMessage, messageId);
+    return this._delegate('translateMessage', 'translate messages', { ...target, toLanguage, ...opts });
+  }
+
+  /** Translate arbitrary text. Tone via `opts.tone`. */
+  async translateText(text, toLanguage, opts) {
+    return this._delegate('translateText', 'translate text', text, toLanguage, opts);
+  }
+
+  // ── Drafts & files (extended) ──────────────────────────────────────
+
+  /** Create a streaming draft session (bots). `params` forwarded. */
+  async createStreamingDraft(chatId, params) {
+    return this._delegate('createStreamingDraft', 'create drafts', chatId, params);
+  }
+
+  /** Create a rich streaming draft session (bots). `params` forwarded. */
+  async createRichStreamingDraft(chatId, params) {
+    return this._delegate('createRichStreamingDraft', 'create drafts', chatId, params);
+  }
+
+  /** Stop a bot streaming draft. */
+  async stopBotDraft(chatId, draftId, params) {
+    return this._delegate('stopBotDraft', 'stop drafts', chatId, draftId, params);
+  }
+
+  /** Download one precise chunk of a file. `params` forwarded. */
+  async downloadChunk(params) {
+    return this._delegate('downloadChunk', 'download files', params);
+  }
+
+  /** Download a file as an async iterable of byte chunks. */
+  downloadAsIterable(location, params) {
+    return this._delegateSync('downloadAsIterable', 'download files', location, params);
+  }
+
+  /** Download a file as a web-style ReadableStream (with buffering options). */
+  downloadAsStream(location, params) {
+    return this._delegateSync('downloadAsStream', 'download files', location, params);
+  }
+
+  /** Upload/normalize a media input, returning the uploaded media object. */
+  async uploadMedia(media, params) {
+    return this._delegate('uploadMedia', 'upload media', media, params);
+  }
+
+  // ── Forums (extended) ──────────────────────────────────────────────
+
+  /** Fetch forum topics by id (nulls where inaccessible). */
+  async getForumTopicsById(chatId, ids) {
+    return this._delegate('getForumTopicsById', 'read forum topics', chatId, ids);
+  }
+
+  /** Async iterator over forum topics. */
+  iterForumTopics(chatId, params) {
+    return this._delegateSync('iterForumTopics', 'read forum topics', chatId, params);
+  }
+
+  /** Update forum settings: `null` resets, or `{ isForum, … }`. */
+  async updateForumSettings(chatId, settings) {
+    return this._delegate('updateForumSettings', 'edit forum settings', chatId, settings);
+  }
+
+  /** Hide/show the general topic. `params` forwarded. */
+  async toggleGeneralTopicHidden(params) {
+    return this._delegate('toggleGeneralTopicHidden', 'toggle general topic', params);
+  }
+
+  /** Reorder pinned forum topics. */
+  async reorderPinnedForumTopics(chatIdOrParams, order) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object')
+      ? chatIdOrParams
+      : { chatId: chatIdOrParams, order };
+    return this._delegate('reorderPinnedForumTopics', 'reorder forum topics', params);
+  }
+
+  /** Delete a topic's history. Accepts `(chatId, topicId, params?)`. */
+  async deleteForumTopicHistory(chatId, topicId, params) {
+    return this._delegate('deleteForumTopicHistory', 'delete topic history', chatId, topicId, params);
+  }
+
+  // ── Invite link members & join requests ────────────────────────────
+
+  /** One page of members who joined via an invite link. */
+  async getInviteLinkMembers(chatId, params) {
+    return this._delegate('getInviteLinkMembers', 'read invite members', chatId, params);
+  }
+
+  /** Async iterator over invite-link members. */
+  iterInviteLinkMembers(chatId, params) {
+    return this._delegateSync('iterInviteLinkMembers', 'read invite members', chatId, params);
+  }
+
+  /** A single invite link of a chat by its URL. */
+  async getInviteLink(chatId, link) {
+    return this._delegate('getInviteLink', 'read invite links', chatId, link);
+  }
+
+  /** Approve/decline one join request. Accepts positional or params form. */
+  async hideJoinRequest(chatIdOrParams, user, action) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object')
+      ? chatIdOrParams
+      : { chatId: chatIdOrParams, user, action };
+    return this._delegate('hideJoinRequest', 'moderate join requests', params);
+  }
+
+  /** Approve/decline ALL pending join requests of a chat. */
+  async hideAllJoinRequests(chatIdOrParams, action) {
+    const params = (chatIdOrParams && typeof chatIdOrParams === 'object')
+      ? chatIdOrParams
+      : { chatId: chatIdOrParams, action };
+    return this._delegate('hideAllJoinRequests', 'moderate join requests', params);
+  }
+
+  // ── Star gifts ─────────────────────────────────────────────────────
+
+  /** Accept (save/convert) a received star gift. `params` forwarded. */
+  async acceptStarGift(params) { return this._delegate('acceptStarGift', 'accept star gifts', params); }
+
+  /** Buy a resale star gift by slug. `params` forwarded. */
+  async buyResaleGift(params) { return this._delegate('buyResaleGift', 'buy star gifts', params); }
+
+  /** Display a unique gift from a linked TON wallet. `params` forwarded. */
+  async displayStarGiftFromLinkedWallet(params) {
+    return this._delegate('displayStarGiftFromLinkedWallet', 'display star gifts', params);
+  }
+
+  /** Resale listings for a gift archetype (one page). `params` forwarded. */
+  async getStarGiftResaleOptions(params) {
+    return this._delegate('getStarGiftResaleOptions', 'read star gift resale', params);
+  }
+
+  /** Fetch saved star gifts by reference. */
+  async getSavedStarGiftsById(gifts) {
+    return this._delegate('getSavedStarGiftsById', 'read saved gifts', gifts);
+  }
+
+  /** One page of a peer's saved star gifts. `params` forwarded. */
+  async getSavedStarGifts(params) {
+    return this._delegate('getSavedStarGifts', 'read saved gifts', params);
+  }
+
+  /** Async iterator over a peer's saved star gifts. */
+  iterSavedStarGifts(params) {
+    return this._delegateSync('iterSavedStarGifts', 'read saved gifts', params);
+  }
+
+  /** TON deposit info for gifting a unique gift. Accepts `(slug, recipient, params?)` or params. */
+  async getStarGiftDepositInfo(slugOrParams, recipient, params = {}) {
+    const merged = (slugOrParams && typeof slugOrParams === 'object')
+      ? slugOrParams
+      : { slug: slugOrParams, recipient, ...params };
+    return this._delegate('getStarGiftDepositInfo', 'read star gift deposits', merged);
+  }
+
+  /** All purchasable star-gift options. */
+  async getStarGiftOptions() { return this._delegate('getStarGiftOptions', 'read star gifts'); }
+
+  /** Upgrade options (stars needed, attributes) for a gift. */
+  async getStarGiftUpgradeOptions(giftId) {
+    return this._delegate('getStarGiftUpgradeOptions', 'read star gifts', giftId);
+  }
+
+  /** Current value (floor price) of a unique gift by slug. Accepts slug or params. */
+  async getStarGiftValue(slugOrParams) {
+    const params = typeof slugOrParams === 'string' ? { slug: slugOrParams } : slugOrParams;
+    return this._delegate('getStarGiftValue', 'read star gifts', params);
+  }
+
+  /** Withdrawal URL for a gift to a linked wallet. Accepts positional or params. */
+  async getStarGiftWithdrawalUrl(giftOrParams, password) {
+    const params = (giftOrParams && typeof giftOrParams === 'object')
+      ? giftOrParams
+      : { gift: giftOrParams, password };
+    return this._delegate('getStarGiftWithdrawalUrl', 'withdraw star gifts', params);
+  }
+
+  /** A unique star gift by slug. */
+  async getUniqueStarGift(slug) { return this._delegate('getUniqueStarGift', 'read star gifts', slug); }
+
+  /** Prepay a star-gift upgrade (returns the upgrade message). */
+  async prepayStarGiftUpgrade(params) {
+    return this._delegate('prepayStarGiftUpgrade', 'upgrade star gifts', params);
+  }
+
+  /** Accept/decline a received star-gift offer. `options` forwarded. */
+  async resolveStarGiftOffer(options) {
+    return this._delegate('resolveStarGiftOffer', 'resolve star gift offers', options);
+  }
+
+  /** Send a star-gift offer to a peer. `params` forwarded. */
+  async sendStarGiftOffer(params) {
+    return this._delegate('sendStarGiftOffer', 'send star gift offers', params);
+  }
+
+  /** Gift a star gift to a peer. `params` forwarded. */
+  async sendStarGift(params) { return this._delegate('sendStarGift', 'send star gifts', params); }
+
+  /** Change the resale price of your gift. `params` forwarded. */
+  async setResaleStarGiftPrice(params) {
+    return this._delegate('setResaleStarGiftPrice', 'price star gifts', params);
+  }
+
+  /** Transfer a unique gift to another user. `params` forwarded. */
+  async transferStarGift(params) {
+    return this._delegate('transferStarGift', 'transfer star gifts', params);
+  }
+
+  /** Upgrade a regular gift into a unique one. `params` forwarded. */
+  async upgradeStarGift(params) { return this._delegate('upgradeStarGift', 'upgrade star gifts', params); }
+
+  /** Withdraw a gift to a linked TON wallet. Accepts positional or params. */
+  async withdrawStarGiftToLinkedWallet(giftOrParams, password, params = {}) {
+    const merged = (giftOrParams && typeof giftOrParams === 'object')
+      ? giftOrParams
+      : { gift: giftOrParams, password, ...params };
+    return this._delegate('withdrawStarGiftToLinkedWallet', 'withdraw star gifts', merged);
+  }
+
+  // ── Boosts, business, premium ──────────────────────────────────────
+
+  /** Boost a channel/group with one of your boost slots. */
+  async applyBoost(peerId) { return this._delegate('applyBoost', 'boost chats', peerId); }
+
+  /** Whether you currently have a boost slot available. */
+  async canApplyBoost() { return this._delegate('canApplyBoost', 'check boosts'); }
+
+  /** Statistics of boosts for a peer. */
+  async getBoostStats(peerId) { return this._delegate('getBoostStats', 'read boosts', peerId); }
+
+  /** One page of boosters of a peer. */
+  async getBoosts(peerId, params) { return this._delegate('getBoosts', 'read boosts', peerId, params); }
+
+  /** Async iterator over boosters of a peer. */
+  iterBoosters(peerId, params) {
+    return this._delegateSync('iterBoosters', 'read boosts', peerId, params);
+  }
+
+  /** Your boost slots. */
+  async getMyBoostSlots() { return this._delegate('getMyBoostSlots', 'read boosts'); }
+
+  /** Stars balance/transactions for a peer. `params` forwarded. */
+  async getStarsTransactions(peerId, params) {
+    return this._delegate('getStarsTransactions', 'read stars transactions', peerId, params);
+  }
+
+  /** Async iterator over star transactions. */
+  iterStarsTransactions(peerId, params) {
+    return this._delegateSync('iterStarsTransactions', 'read stars transactions', peerId, params);
+  }
+
+  /** Create a business chat link (deep link opening a chat with preset text). */
+  async createBusinessChatLink(text, opts = {}) {
+    const params = (text && typeof text === 'object') ? text : { text, ...opts };
+    return this._delegate('createBusinessChatLink', 'create business links', params);
+  }
+
+  /** Edit a business chat link. */
+  async editBusinessChatLink(link, params) {
+    return this._delegate('editBusinessChatLink', 'edit business links', link, params);
+  }
+
+  /** Delete a business chat link. */
+  async deleteBusinessChatLink(link) {
+    return this._delegate('deleteBusinessChatLink', 'delete business links', link);
+  }
+
+  /** All business chat links of this account. */
+  async getBusinessChatLinks() {
+    return this._delegate('getBusinessChatLinks', 'read business links');
+  }
+
+  /** A business connection by id. */
+  async getBusinessConnection(connectionId) {
+    return this._delegate('getBusinessConnection', 'read business connections', connectionId);
+  }
+
+  /** Set business intro (greeting shown to new clients). `params` forwarded. */
+  async setBusinessIntro(params) {
+    return this._delegate('setBusinessIntro', 'set business intro', params);
+  }
+
+  /** Set business work hours. `params` forwarded. */
+  async setBusinessWorkHours(params) {
+    return this._delegate('setBusinessWorkHours', 'set business hours', params);
+  }
+
+  // ── Stickers ───────────────────────────────────────────────────────
+
+  /** Add a sticker to a set you own. Returns the updated set. */
+  async addStickerToSet(setId, sticker, params) {
+    return this._delegate('addStickerToSet', 'edit sticker sets', setId, sticker, params);
+  }
+
+  /** Create a new sticker set. `params` forwarded (owner, title, stickers, type…). */
+  async createStickerSet(params) {
+    return this._delegate('createStickerSet', 'create sticker sets', params);
+  }
+
+  /** Remove a sticker from a set you own. */
+  async deleteStickerFromSet(sticker) {
+    return this._delegate('deleteStickerFromSet', 'edit sticker sets', sticker);
+  }
+
+  /** Fetch a sticker set by id/short name. */
+  async getStickerSet(setId) { return this._delegate('getStickerSet', 'read sticker sets', setId); }
+
+  /** Sticker sets installed/owned by this account (one page). */
+  async getMyStickerSets(params) {
+    return this._delegate('getMyStickerSets', 'read sticker sets', params);
+  }
+
+  /** All sticker sets installed on this account. */
+  async getInstalledStickers() {
+    return this._delegate('getInstalledStickers', 'read sticker sets');
+  }
+
+  /** Move a sticker to a new position within its set. */
+  async moveStickerInSet(sticker, position) {
+    return this._delegate('moveStickerInSet', 'edit sticker sets', sticker, position);
+  }
+
+  /** Replace a sticker in a set with a new file/item. */
+  async replaceStickerInSet(sticker, newSticker, params) {
+    return this._delegate('replaceStickerInSet', 'edit sticker sets', sticker, newSticker, params);
+  }
+
+  /** Set the sticker set used by a chat/group. */
+  async setChatStickerSet(chatId, setId) {
+    return this._delegate('setChatStickerSet', 'set chat sticker sets', chatId, setId);
+  }
+
+  /** Set the thumbnail of a sticker set. */
+  async setStickerSetThumb(id, thumb, params) {
+    return this._delegate('setStickerSetThumb', 'edit sticker sets', id, thumb, params);
+  }
+
+  /** Custom-emoji stickers by document id (nulls where unavailable). */
+  async getCustomEmojis(ids) { return this._delegate('getCustomEmojis', 'read custom emojis', ids); }
+
+  /** Custom-emoji stickers used inside the given messages. */
+  async getCustomEmojisFromMessages(messages) {
+    return this._delegate('getCustomEmojisFromMessages', 'read custom emojis', messages);
+  }
+
+  // ── Stories ────────────────────────────────────────────────────────
+
+  /** Whether stories can be sent as this peer. */
+  async canSendStory(peerId) { return this._delegate('canSendStory', 'check stories', peerId); }
+
+  /** Delete stories by id (optionally of another peer). `params` forwarded. */
+  async deleteStories(params) { return this._delegate('deleteStories', 'delete stories', params); }
+
+  /** Edit a story (caption/privacy/period). `params` forwarded. */
+  async editStory(params) { return this._delegate('editStory', 'edit stories', params); }
+
+  /** All stories (own + contacts) state. `params` forwarded (offset, state…). */
+  async getAllStories(params) { return this._delegate('getAllStories', 'read stories', params); }
+
+  /** Async iterator over all stories. */
+  iterAllStories(params) { return this._delegateSync('iterAllStories', 'read stories', params); }
+
+  /** Stories of a peer (active set). */
+  async getPeerStories(peerId) { return this._delegate('getPeerStories', 'read stories', peerId); }
+
+  /** Profile stories of a peer — pinned highlights etc. (one page). */
+  async getProfileStories(peerId, params) {
+    return this._delegate('getProfileStories', 'read stories', peerId, params);
+  }
+
+  /** Async iterator over profile stories. */
+  iterProfileStories(peerId, params) {
+    return this._delegateSync('iterProfileStories', 'read stories', peerId, params);
+  }
+
+  /** Fetch stories of a peer by id. */
+  async getStoriesById(peerId, storyIds) {
+    return this._delegate('getStoriesById', 'read stories', peerId, storyIds);
+  }
+
+  /** Interactions on your stories by id. */
+  async getStoriesInteractions(peerId, storyIds) {
+    return this._delegate('getStoriesInteractions', 'read story interactions', peerId, storyIds);
+  }
+
+  /** Public link to a story. */
+  async getStoryLink(peerId, storyId) {
+    return this._delegate('getStoryLink', 'read stories', peerId, storyId);
+  }
+
+  /** Viewers of a story. `params`: `{ onlyContacts, offset, limit }`. */
+  async getStoryViewers(peerId, storyId, params) {
+    return this._delegate('getStoryViewers', 'read story viewers', peerId, storyId, params);
+  }
+
+  /** Async iterator over story viewers. */
+  iterStoryViewers(peerId, storyId, params) {
+    return this._delegateSync('iterStoryViewers', 'read story viewers', peerId, storyId, params);
+  }
+
+  /** Hide story views (stealth mode). `params` forwarded. */
+  async hideMyStoriesViews(params) {
+    return this._delegate('hideMyStoriesViews', 'hide story views', params);
+  }
+
+  /** Mark stories of a peer as viewed. */
+  async incrementStoriesViews(peerId, ids) {
+    return this._delegate('incrementStoriesViews', 'mark story views', peerId, ids);
+  }
+
+  /** React to a story. `reaction` is an emoji string or InputReaction. */
+  async sendStoryReaction(peerIdOrParams, storyId, reaction, opts = {}) {
+    const params = (peerIdOrParams && typeof peerIdOrParams === 'object' && ('peerId' in peerIdOrParams || 'peer' in peerIdOrParams))
+      ? peerIdOrParams
+      : { peerId: peerIdOrParams, storyId, reaction, ...opts };
+    return this._delegate('sendStoryReaction', 'react to stories', params);
+  }
+
+  /** Post a story. `params` forwarded: `{ peer?, media, caption?, privacyRules, … }`. */
+  async sendStory(params) { return this._delegate('sendStory', 'send stories', params); }
+
+  /** Archive/unarchive a peer's stories. */
+  async togglePeerStoriesArchived(peerId, archived) {
+    return this._delegate('togglePeerStoriesArchived', 'toggle story archives', peerId, archived);
+  }
+
+  /** Pin/unpin stories to a profile. `params` forwarded. */
+  async toggleStoriesPinned(params) {
+    return this._delegate('toggleStoriesPinned', 'pin stories', params);
+  }
+
+  // ── Profile, settings, misc peers ──────────────────────────────────
+
+  /** Delete profile photos by id (users only). */
+  async deleteProfilePhotos(ids) {
+    return this._delegate('deleteProfilePhotos', 'delete profile photos', ids);
+  }
+
+  /** Set close friends (people whose stories you see first). */
+  async editCloseFriends(ids) {
+    return this._delegate('editCloseFriends', 'edit close friends', ids);
+  }
+
+  /** Raw form of {@link Client#editCloseFriends} (ids already resolved). */
+  async editCloseFriendsRaw(ids) {
+    return this._delegate('editCloseFriendsRaw', 'edit close friends', ids);
+  }
+
+  /** Public chats you share with a user. */
+  async getCommonChats(userId) {
+    return this._delegate('getCommonChats', 'read common chats', userId);
+  }
+
+  /** Current global auto-delete TTL (seconds, 0 = off). */
+  async getGlobalTtl() { return this._delegate('getGlobalTtl', 'read TTL settings'); }
+
+  /** Set the global auto-delete TTL (seconds, 0 disables). */
+  async setGlobalTtl(period) { return this._delegate('setGlobalTtl', 'set TTL settings', period); }
+
+  /** Privacy-related peer settings snapshot. */
+  async getPeerSettings(peerId) {
+    return this._delegate('getPeerSettings', 'read peer settings', peerId);
+  }
+
+  /** One profile photo by id (null when unavailable). */
+  async getProfilePhoto(userId, photoId) {
+    return this._delegate('getProfilePhoto', 'read profile photos', userId, photoId);
+  }
+
+  /** One page of a user's profile photos. */
+  async getProfilePhotos(userId, params) {
+    return this._delegate('getProfilePhotos', 'read profile photos', userId, params);
+  }
+
+  /** Async iterator over profile photos. */
+  iterProfilePhotos(userId, params) {
+    return this._delegateSync('iterProfilePhotos', 'read profile photos', userId, params);
+  }
+
+  /** Async iterator over chat members (unbounded variant of collectChatMembers). */
+  iterChatMembers(chatId, params) {
+    return this._delegateSync('iterChatMembers', 'read chat members', chatId, params);
+  }
+
+  /** Saved (profile) music page of a user. `params` forwarded. */
+  async getSavedMusic(params) { return this._delegate('getSavedMusic', 'read saved music', params); }
+
+  /** Saved music by audio id. `params` forwarded. */
+  async getSavedMusicById(params) {
+    return this._delegate('getSavedMusicById', 'read saved music', params);
+  }
+
+  /** Ids of audios saved to your profile music. */
+  async getSavedMusicIds() { return this._delegate('getSavedMusicIds', 'read saved music'); }
+
+  /** Save an audio to your profile music. `params` forwarded. */
+  async saveMusicToProfile(params) {
+    return this._delegate('saveMusicToProfile', 'save profile music', params);
+  }
+
+  /** Remove an audio from your profile music. `params` forwarded. */
+  async unsaveMusicFromProfile(params) {
+    return this._delegate('unsaveMusicFromProfile', 'save profile music', params);
+  }
+
+  /** Fetch several users at once (nulls where inaccessible). */
+  async getUsers(ids) { return this._delegate('getUsers', 'read users', ids); }
+
+  /** Whether a peer is available/cached locally (sync when possible). */
+  isPeerAvailable(peerId) {
+    return this._delegateSync('isPeerAvailable', 'check peers', peerId);
+  }
+
+  /** Resolve many peer references at once (nulls where unresolvable). */
+  async resolvePeerMany(peerIds) {
+    return this._delegate('resolvePeerMany', 'resolve peers', peerIds);
+  }
+
+  /** Resolve a peer to an InputUser (users only). */
+  async resolveUser(peerId, force) {
+    return this._delegate('resolveUser', 'resolve peers', peerId, force);
+  }
+
+  /** Resolve a peer to an InputChannel (channels only). */
+  async resolveChannel(peerId, force) {
+    return this._delegate('resolveChannel', 'resolve peers', peerId, force);
+  }
+
+  /** Resolve a phone number to an input peer. */
+  async resolvePhoneNumber(phone, force) {
+    return this._delegate('resolvePhoneNumber', 'resolve phones', phone, force);
+  }
+
+  /** Set a custom-emoji status. Accepts positional or params form. */
+  async setEmojiStatus(peerIdOrParams, emoji, opts = {}) {
+    const params = (peerIdOrParams && typeof peerIdOrParams === 'object' && ('peerId' in peerIdOrParams))
+      ? peerIdOrParams
+      : { peerId: peerIdOrParams, emoji, ...opts };
+    return this._delegate('setEmojiStatus', 'set emoji statuses', params);
+  }
+
+  /** Set your birthday. `birthday`: `{ day, month, year? }`. */
+  async setMyBirthday(birthday) {
+    return this._delegate('setMyBirthday', 'set birthday', birthday);
+  }
+
+  /** Set your profile photo/video. `params`: `{ type, media, … }` forwarded. */
+  async setMyProfilePhoto(params) {
+    return this._delegate('setMyProfilePhoto', 'set profile photo', params);
+  }
+
+  /** Set (or clear with null) your own public username. Returns updated user. */
+  async setMyUsername(username) {
+    return this._delegate('setMyUsername', 'set username', username);
+  }
+
+  /** Appear online/offline (one-shot presence update). */
+  async sendOnline(online) { return this._delegate('sendOnline', 'set presence', online); }
+
+  /** Toggle persistent online presence (auto-renewed by mtcute). */
+  async setOnline(online = true) { return this._delegate('setOnline', 'set presence', online); }
+
+  /** Update your profile (first/last name, bio…). `params` forwarded. */
+  async updateProfile(params) { return this._delegate('updateProfile', 'update profile', params); }
+
+  // ── Takeout, collectibles, search iterators, rich drafts ───────────
+
+  /** Start a takeout session (data export). `params` forwarded. */
+  async initTakeoutSession(params) {
+    return this._delegate('initTakeoutSession', 'start takeout', params);
+  }
+
+  /** Info about a collectible phone number/username (price, availability). */
+  async getCollectibleInfo(kind, item) {
+    return this._delegate('getCollectibleInfo', 'read collectibles', kind, item);
+  }
+
+  /** Async iterator over message search results in a chat. */
+  iterSearchMessages(params) {
+    return this._delegateSync('iterSearchMessages', 'search messages', params);
+  }
+
+  /** Async iterator over global search results. */
+  iterSearchGlobal(params) {
+    return this._delegateSync('iterSearchGlobal', 'search messages', params);
+  }
+
+  /**
+   * Send a rich message (rich-text content). Accepts
+   * `(chatId, content, opts?)` or `(chatId, params)` with `params.content`.
+   */
+  async sendRichMessage(chatId, contentOrParams, opts = {}) {
+    const params = (contentOrParams && typeof contentOrParams === 'object' && 'content' in contentOrParams)
+      ? contentOrParams
+      : { content: contentOrParams, ...opts };
+    return this._delegate('sendRichMessage', 'send rich messages', chatId, params);
+  }
+
+  /** Default chat permissions applied to new members (bots only). `params`: `{ target: 'channel'|'group', rights }`. */
+  async setMyDefaultRights(params) {
+    return this._delegate('setMyDefaultRights', 'set default rights', params);
+  }
+
+  /** Join chats from a chatlist (folder invite) link. `params.peers`: subset to join. */
+  async joinChatlist(link, params) {
+    return this._delegate('joinChatlist', 'join chatlists', link, params);
+  }
+
+  /** Pin/unpin star gifts on a peer's profile. `params` forwarded. */
+  async togglePinnedStarGifts(params) {
+    return this._delegate('togglePinnedStarGifts', 'pin star gifts', params);
+  }
+
+  /** Async iterator over a chat's invite links. */
+  iterInviteLinks(chatId, params) {
+    return this._delegateSync('iterInviteLinks', 'read invite links', chatId, params);
+  }
+
+  /** Mark a peer's stories as read up to `maxId`. Returns the read ids. */
+  async readStories(peerId, maxId) {
+    return this._delegate('readStories', 'read stories', peerId, maxId);
+  }
+
+  /**
+   * One-shot chat action (typing/uploading…). Prefer {@link Client#setTyping}
+   * for continuous status while a handler runs.
+   */
+  async sendTyping(chatId, status = 'typing', params) {
+    const raw = this._requireRaw('send chat actions');
+    if (typeof raw.sendTyping === 'function') return raw.sendTyping(chatId, status, params);
+    return this.setTyping(chatId, status);
+  }
+
   /** Clear the bot's command list for a scope. Bots only. */
   async clearCommands(opts = {}) {
     const raw = this._requireRaw('clear bot commands');

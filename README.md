@@ -78,7 +78,7 @@ Unprivileged senders are ignored by `UserbotRouter` before parsing; your own out
 | `core` (advanced) | `retry`/`Backoff` (flood-wait aware), `Scheduler` (delay/every/at/**cron**), `parseCron`, `ConversationManager` (multi-step wizards), `loadPlugins`/`definePlugin`, `paginate`/`pageKeyboard`, `createI18n`, `withTimeout`/`debounce`/`throttle`, `parseDuration`/`parseBytes`/`parseUserRef`/`parseMessageLink`, `formatHelp`/`registerHelpCommand`/`syncBotCommands`, `installGracefulShutdown` |
 | `bot` | `BotRouter` — commands, `onCallback`, `onInline`, hears, fallback, middleware; inline result builders (`inlineArticle`, `inlinePhoto`, …) |
 | `userbot` | `UserbotRouter` — privileged filter, `ownerOnly`/`sudoOnly` sugar, command aliases; starter kit: `registerCoreCommands` (.ping/.alive/.id/.sysinfo), `AfkManager` (persisted AFK mode) |
-| `telegram` | `Client` (lazy mtcute; near-complete high-level surface: text incl. HTML/Markdown modes, media + albums + quick sends — sticker/location/venue/contact/dice/poll, edit media, downloads/uploads, delete/forward/pin, reactions/votes, peers/users/chats info + resolution, dialogs, history/search, chat creation & moderation, contacts, forums, invite links, `setCommands`, session export/import, typing), `ClientManager` (multi-client, `startAll`/`stopAll`/`broadcast`), `broadcast`/`BroadcastJob`, login helpers (`loginInteractive`, `loginWithQr`, `loginBot`, `loginWithSession`), `typingMiddleware`, `FakeClient` (offline test double) |
+| `telegram` | `Client` (lazy mtcute; **full high-level API parity** — every public mtcute method is wrapped with z-js ergonomics: text/media/albums/quick sends, message-relative sends (answer/comment/reply/quote), copy, polls/todos, reactions, scheduled, drafts, dialogs/history/search, peers/users/chats, chat creation & moderation, contacts, forums, communities, folders, invite links + join requests, bots/games/widgets, stickers, stories, star gifts, boosts/business, profile/password, takeout, session export/import, typing), `ClientManager` (multi-client, `startAll`/`stopAll`/`broadcast`), `broadcast`/`BroadcastJob`, login helpers (`loginInteractive`, `loginWithQr`, `loginBot`, `loginWithSession`), `typingMiddleware`, `FakeClient` (offline test double). Only mtcute-internal helpers (`withParams`, `startTest`, `_normalize*`) are intentionally not re-exposed. |
 | `ui` | HTML format helpers (`bold`, `escapeHtml`, `smallCaps`, `progressBar`, `humanBytes`, `chunkText`, …), `Keyboard`, `ReplyKeyboard`, `Menu` (declarative in-place menus), `PagedMenu` (paginated lists) |
 | `core` (middleware) | `traceMiddleware`, `recoverMiddleware`, `timingMiddleware` |
 | `storage` | `JsonStore` — debounced, atomic JSON key/value file store; `UserStore` — per-user data on top of it |
@@ -126,6 +126,7 @@ src/
 examples/     01 bot · 02 userbot · 03 multi-client · 04 menu · 05 OTP login
               06 conversation · 07 broadcast+scheduler · 08 plugins · 09 offline testing
               10 userbot kit · 11 cron + help + graceful shutdown · 12 full API tour
+              13 full API tour 2 (folders, drafts, reactions, search, stickers)
 test/         node:test suites (no network)
 ```
 
