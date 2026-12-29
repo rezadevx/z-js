@@ -16,6 +16,8 @@ export class TtlCache {
     this.defaultTtlMs = options.defaultTtlMs ?? 0;
     /** @type {Map<string|number, { value: any, until: number }>} */
     this._map = new Map();
+    /** In-flight getOrSet factories, so concurrent misses share one call. */
+    this._inflight = new Map();
   }
 
   get size() {
@@ -54,13 +56,26 @@ export class TtlCache {
     return value;
   }
 
-  /** Get or create with a factory (sync or async). */
+  /**
+   * Get or create with a factory (sync or async). Concurrent misses for
+   * the same key share a single factory invocation.
+   */
   async getOrSet(key, factory, ttlMs) {
     const hit = this.get(key);
     if (hit !== undefined) return hit;
-    const value = await factory();
-    this.set(key, value, ttlMs);
-    return value;
+    const pending = this._inflight.get(key);
+    if (pending) return pending;
+    const promise = (async () => {
+      try {
+        const value = await factory();
+        this.set(key, value, ttlMs);
+        return value;
+      } finally {
+        this._inflight.delete(key);
+      }
+    })();
+    this._inflight.set(key, promise);
+    return promise;
   }
 
   delete(key) {

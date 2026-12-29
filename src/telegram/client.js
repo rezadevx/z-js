@@ -1,0 +1,291 @@
+/**
+ * Telegram client wrapper around mtcute's node client.
+ *
+ * Performance contract: importing this module (or the package root) does
+ * NOT load `@mtcute/node`. The heavy dependency is dynamically imported
+ * inside {@link Client#start}, so core/router/ui/storage users pay zero
+ * startup cost, and importing `z-js` stays instant.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline/promises';
+import { AuthError, ConfigError } from '../core/errors.js';
+import { createLogger } from '../core/logger.js';
+
+const encoder = new TextEncoder();
+
+/**
+ * Convert plain z-js keyboard rows (`[{ text, data|url }]`) into an
+ * mtcute inline-markup object using the lazily loaded module namespace.
+ */
+function toInlineMarkup(rows, mtcute) {
+  const builder = mtcute.builder();
+  for (const row of rows) {
+    builder.row(
+      row.map((btn) =>
+        btn.url !== undefined
+          ? { type: 'url', text: btn.text, url: btn.url }
+          : { type: 'callback', text: btn.text, data: encoder.encode(String(btn.data ?? '')) },
+      ),
+    );
+  }
+  return builder.asInline();
+}
+
+export class Client {
+  /**
+   * @param {object} options
+   * @param {number} options.apiId    from my.telegram.org
+   * @param {string} options.apiHash  from my.telegram.org
+   * @param {string} [options.session]       session file path (default `<storageDir>/main.session`)
+   * @param {string} [options.sessionFile]   alias of `session`
+   * @param {string} [options.storageDir='./storage']
+   * @param {string} [options.name]          label for logs / ClientManager
+   * @param {object} [options.logger]
+   * @param {string} [options.logLevel]
+   * @param {boolean} [options.color]
+   */
+  constructor(options = {}) {
+    const apiId = Number(options.apiId ?? 0);
+    const apiHash = options.apiHash ?? '';
+    if (!Number.isSafeInteger(apiId) || apiId <= 0) {
+      throw new ConfigError('Client: apiId is missing or not a valid number');
+    }
+    if (!apiHash) throw new ConfigError('Client: apiHash is missing');
+
+    this.apiId = apiId;
+    this.apiHash = String(apiHash);
+    this.storageDir = options.storageDir ?? './storage';
+    this.sessionFile = path.resolve(
+      options.sessionFile ?? options.session ?? path.join(this.storageDir, 'main.session'),
+    );
+    this.name = options.name ?? 'client';
+    this.log = options.logger ?? createLogger({
+      name: `z-js:${this.name}`,
+      level: options.logLevel,
+      color: options.color,
+    });
+
+    /** Raw mtcute client (undefined until start), its module, and `me`. */
+    this._raw = undefined;
+    this._mtcute = null;
+    this._me = null;
+    /** @type {Set<object>} routers already wired to updates */
+    this._attached = new Set();
+  }
+
+  /** Raw mtcute client, when started. Prefer the wrapper methods. */
+  get raw() {
+    return this._raw;
+  }
+
+  get me() {
+    return this._me;
+  }
+
+  get started() {
+    return this._raw !== undefined;
+  }
+
+  get isStarted() {
+    return this.started;
+  }
+
+  _requireRaw(action) {
+    if (!this._raw) {
+      throw new AuthError(`Client "${this.name}" is not started; cannot ${action}. Call await client.start() first.`);
+    }
+    return this._raw;
+  }
+
+  /**
+   * Start the client: lazily loads mtcute, connects, and authorizes.
+   * Accepts exactly the params of mtcute's `TelegramClient#start`:
+   * `{ botToken }` for bots, or `{ phone, code, password }` (each may be
+   * a value or an (async) function) for user accounts. With an existing
+   * session file no params are needed.
+   *
+   * @param {object} [params]
+   * @returns {Promise<any>} the authorized user/bot (`me`)
+   */
+  async start(params = {}) {
+    if (this._raw) return this._me;
+    this._mtcute ??= await import('@mtcute/node');
+    const { TelegramClient } = this._mtcute;
+    fs.mkdirSync(path.dirname(this.sessionFile), { recursive: true });
+    const raw = new TelegramClient({
+      apiId: this.apiId,
+      apiHash: this.apiHash,
+      storage: this.sessionFile,
+    });
+    this._raw = raw;
+    raw.onConnectionState?.((state) => this.log.debug(`connection: ${state}`));
+    raw.onError?.((err) => this.log.error(`client error: ${err?.message ?? err}`));
+    try {
+      // Wire routers attached before start (attach() recorded them).
+      for (const router of this._attached) this._wireRouter(router, raw);
+      this._me = await raw.start(params);
+    } catch (err) {
+      this._raw = undefined;
+      this._attached.clear();
+      throw err;
+    }
+    this.log.info(`started as ${this._me?.username ? '@' + this._me.username : this._me?.firstName ?? '?'}`);
+    return this._me;
+  }
+
+  /**
+   * Attach a BotRouter/UserbotRouter: its handlers receive every
+   * matching update. Safe to call before or after start(); attaching
+   * the same router twice is a no-op. Returns the client for chaining.
+   * @param {object} router
+   * @returns {this}
+   */
+  attach(router) {
+    if (!router || typeof router.handleMessage !== 'function') {
+      throw new TypeError('attach: expected a router with handleMessage()');
+    }
+    if (this._attached.has(router)) return this;
+    this._attached.add(router);
+    if (this._raw) this._wireRouter(router, this._raw);
+    return this;
+  }
+
+  _wireRouter(router, raw) {
+    raw.onNewMessage?.((msg) => {
+      void router.handleMessage(this, msg);
+    });
+    if (typeof router.handleCallback === 'function') {
+      raw.onCallbackQuery?.((query) => {
+        void router.handleCallback(this, query);
+      });
+    }
+    if (typeof router.handleInline === 'function') {
+      raw.onInlineQuery?.((query) => {
+        void router.handleInline(this, query);
+      });
+    }
+  }
+
+  async stop() {
+    if (!this._raw) return;
+    const raw = this._raw;
+    this._raw = undefined;
+    this._me = null;
+    this._attached.clear();
+    await raw.destroy?.();
+  }
+
+  /** Alias of {@link stop}. */
+  async destroy() {
+    return this.stop();
+  }
+
+  async [Symbol.asyncDispose]() {
+    await this.stop();
+  }
+
+  /**
+   * Ask a question on stdin (used by interactive login flows).
+   * Delegates to mtcute's readline input when available.
+   * @param {string} text
+   * @returns {Promise<string>}
+   */
+  async input(text) {
+    if (this._raw?.input) return this._raw.input(text);
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await rl.question(text);
+    } finally {
+      rl.close();
+    }
+  }
+
+  /** Current account (`me`), fetched once and cached. */
+  async getMe() {
+    this._requireRaw('getMe');
+    this._me ??= await this._raw.getMe();
+    return this._me;
+  }
+
+  /**
+   * Send a text message.
+   * @param {number|string} chatId peer id, @username, or 'me'
+   * @param {string} text
+   * @param {object} [opts]
+   * @param {'html'|'plain'} [opts.parseMode] 'html' parses Telegram HTML
+   *   (escape untrusted content with ui.escapeHtml first)
+   * @param {import('../ui/keyboards.js').Keyboard|Array} [opts.keyboard]
+   *   z-js Keyboard instance or plain rows; converted to mtcute markup
+   * @param {object} [opts.replyMarkup] pre-built mtcute markup (wins over keyboard)
+   * @param {...any} opts rest is forwarded to mtcute's sendText params
+   */
+  async send(chatId, text, opts = {}) {
+    const raw = this._requireRaw('send messages');
+    const { parseMode, keyboard, ...params } = opts;
+    if (keyboard !== undefined && params.replyMarkup === undefined) {
+      const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
+      if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+    }
+    const payload = parseMode === 'html' ? this._mtcute.thtml(String(text)) : text;
+    return raw.sendText(chatId, payload, params);
+  }
+
+  /** Alias matching the raw mtcute name (used by ctx.reply duck-typing). */
+  async sendText(chatId, text, opts) {
+    return this.send(chatId, text, opts);
+  }
+
+  /**
+   * Edit a message's text.
+   * @param {any} message mtcute Message, or `{ chatId, message }` id pair
+   * @param {string} text
+   * @param {object} [opts]
+   * @param {'html'|'plain'} [opts.parseMode]
+   * @param {import('../ui/keyboards.js').Keyboard|Array} [opts.keyboard]
+   * @param {object} [opts.replyMarkup] pre-built mtcute markup
+   */
+  async editText(message, text, opts = {}) {
+    const raw = this._requireRaw('edit messages');
+    const { parseMode, keyboard, ...params } = opts;
+    if (keyboard !== undefined && params.replyMarkup === undefined) {
+      const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
+      if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+    }
+    const payload = parseMode === 'html' ? this._mtcute.thtml(String(text)) : text;
+    const target = message && typeof message === 'object' && 'chatId' in message && 'message' in message
+      && typeof message.message === 'number'
+      ? message // already an InputMessageId { chatId, message }
+      : { message }; // a Message object
+    if (typeof raw.editMessage === 'function') return raw.editMessage({ ...target, text: payload, ...params });
+    if (typeof raw.editText === 'function') return raw.editText(message, payload, params);
+    throw new AuthError('underlying client cannot edit message text');
+  }
+
+  /** Alias of {@link editText}. */
+  async edit(message, text, opts) {
+    return this.editText(message, text, opts);
+  }
+
+  /**
+   * Answer a callback query with a toast/alert.
+   * @param {any} query mtcute CallbackQuery
+   * @param {{ text?: string, alert?: boolean, url?: string, cacheTime?: number }} [params]
+   */
+  async answerCallback(query, params = {}) {
+    const raw = this._requireRaw('answer callbacks');
+    return raw.answerCallbackQuery(query, params);
+  }
+
+  /**
+   * Answer an inline query.
+   * @param {any} query mtcute InlineQuery
+   * @param {any[]} results mtcute inline results
+   * @param {object} [params]
+   */
+  async answerInline(query, results, params = {}) {
+    const raw = this._requireRaw('answer inline queries');
+    return raw.answerInlineQuery(query, results, params);
+  }
+}

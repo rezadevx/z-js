@@ -1,15 +1,14 @@
 # z-js
 
-Lightweight, modern, multi-client Telegram **userbot + bot** library for Node.js — written from scratch, powered by [mtcute](https://github.com/mtcute/mtcute) v3.
-
-> 🚧 **Status: work in progress.** The core modules are being built in the open; the public API may change until `v0.1.0` is tagged.
+Lightweight, modern, multi-client Telegram **userbot + bot** library for Node.js — written from scratch, powered by [mtcute](https://github.com/mtcute/mtcute).
 
 ## Why z-js?
 
-- **Multi-client by design** — run many userbots and a management bot from one process, each with its own SQLite session.
-- **Userbot + bot in one toolkit** — prefix command router, owner-only guards, callback/inline routing, hooks, and inline-mode button bridge.
-- **Modern ESM, zero glue** — Node.js ≥ 20, native `fetch`, dependency-free core utilities (`.env` loader, logger, TTL cache, rate limiter, serial queue).
-- **Small and readable** — the whole library fits in a few thousand lines, with JSDoc types for editor support.
+- **Light import** — the package root (core utilities, routers, UI, storage) has zero runtime dependencies and does not load mtcute. The one heavy dependency is imported lazily inside `client.start()`, so startup stays instant.
+- **Fast dispatch, no polling** — commands resolve through a single `Map` lookup (O(1)), callback patterns compile once at registration, and there are no timers, intervals, or background loops in the hot path. Cache expiry is lazy (checked on read).
+- **Multi-client by design** — run a management bot plus many userbots in one process via `ClientManager`, each with its own session file; one failed account never blocks the others.
+- **One router API for bots and userbots** — prefix commands, quoted arguments, hears patterns, inline keyboards/menus, inline queries, onion middleware, and owner/sudo guards.
+- **Readable and tested** — small, focused modules with JSDoc types, ESM throughout, and a `node:test` suite that needs no network.
 
 ## Install
 
@@ -19,22 +18,81 @@ npm install z-js
 
 Requires Node.js **20+**.
 
-## Quick start
+## Quick start — bot
 
 ```js
-import { loadDotEnv, loadConfig, Client } from 'z-js'
+import { loadDotEnv, loadConfig, Client, BotRouter } from 'z-js'
 
 loadDotEnv()
-const config = loadConfig()
+const config = loadConfig() // API_ID + API_HASH from my.telegram.org
+
+const bot = new BotRouter()
+bot.command('start', async (ctx) => {
+  await ctx.reply('Hello from z-js', { parseMode: 'html' })
+})
 
 const client = new Client({
   apiId: config.apiId,
   apiHash: config.apiHash,
-  session: './storage/main.session',
+  session: './storage/bot.session',
 })
 
+client.attach(bot)
 await client.start({ botToken: process.env.BOT_TOKEN })
-await client.send('me', '<b>Hello</b> from z-js 👋')
+```
+
+## Quick start — userbot
+
+```js
+import { loadDotEnv, loadConfig, Client, UserbotRouter } from 'z-js'
+
+loadDotEnv()
+const config = loadConfig()
+
+const userbot = new UserbotRouter({ ownerId: config.ownerId, sudoers: config.sudoers })
+userbot.command('ping', async (ctx) => ctx.reply('pong'))
+userbot.command('restart', { ownerOnly: true }, async (ctx) => ctx.reply('restarting…'))
+
+const client = new Client({
+  apiId: config.apiId,
+  apiHash: config.apiHash,
+  session: './storage/user.session',
+})
+
+client.attach(userbot)
+await client.start({
+  phone: () => client.input('Phone: '),
+  code: () => client.input('Login code: '),
+  password: () => client.input('2FA password: '),
+})
+```
+
+Unprivileged senders are ignored by `UserbotRouter` before parsing; your own outgoing messages always pass the filter, and `{ ownerOnly: true }` / `{ sudoOnly: true }` add an explicit guard on top.
+
+## Core API highlights
+
+| Module | Exports |
+| --- | --- |
+| `z-js` (root) | everything below |
+| `core` | `loadDotEnv`, `loadConfig`, `parseCommand`, `splitArgs`, `createLogger`, `TtlCache`, `DedupeSet`, `RateLimiter`, `SerialQueue`, `Emitter`, guards (`onlyPrivileged`, `onlyPrivate`, `onlyGroup`, …), error types |
+| `bot` | `BotRouter` — commands, `onCallback`, `onInline`, hears, fallback, middleware |
+| `userbot` | `UserbotRouter` — privileged filter, `ownerOnly`/`sudoOnly` sugar |
+| `telegram` | `Client` (lazy mtcute), `ClientManager` (multi-client, `startAll`/`stopAll`/`broadcast`) |
+| `ui` | HTML format helpers (`bold`, `escapeHtml`, `smallCaps`, `progressBar`, `humanBytes`, `chunkText`, …), `Keyboard` |
+| `storage` | `JsonStore` — debounced, atomic JSON key/value file store |
+
+Handlers receive a normalised `ctx` (`ctx.args`, `ctx.chatId`, `ctx.senderId`, `ctx.isOutgoing`) with `ctx.reply()`, `ctx.edit()`, `ctx.answer()`, and `ctx.answerInline()` — no raw mtcute shapes in handler code. Throwing handlers are contained and reported to the router's `onError` hook; they never break later updates.
+
+```js
+import { Keyboard } from 'z-js'
+
+const menu = new Keyboard()
+  .button('About', 'menu:about')
+  .url('mtcute', 'https://mtcute.dev')
+  .newRow()
+  .button('Settings', 'menu:settings')
+
+await ctx.reply('Pick one', { keyboard: menu })
 ```
 
 ## Environment
@@ -50,18 +108,28 @@ await client.send('me', '<b>Hello</b> from z-js 👋')
 | `PREFIX` | Userbot command prefixes (default `.`) |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, `error`, `silent` |
 
+See [`.env.example`](.env.example).
+
 ## Layout
 
 ```
 src/
-  core/       config, logger, errors, cache/queue utilities
-  telegram/   Client wrapper + auth helpers (in progress)
-  bot/        Bot router, callbacks, inline queries (in progress)
-  userbot/    Userbot router, hooks, guards (in progress)
-  storage/    JSON / session stores (in progress)
-  ui/         small-caps, escaping, quote helpers (in progress)
-examples/     runnable examples
-test/         unit tests (node:test, no network)
+  core/       config · logger · errors · cache/queue · command parser
+              events · context · guards · shared router
+  telegram/   Client (lazy mtcute) · ClientManager (multi-client)
+  bot/        BotRouter — commands, callbacks, inline queries
+  userbot/    UserbotRouter — owner/sudo privilege model
+  ui/         HTML formatting · inline keyboards
+  storage/    JsonStore (debounced, atomic writes)
+examples/     01 bot · 02 userbot · 03 multi-client · 04 menu · 05 OTP login
+test/         node:test suites (no network)
+```
+
+## Development
+
+```bash
+npm test    # unit tests (node --test, no network)
+npm run check   # syntax-check every .js file
 ```
 
 ## License
