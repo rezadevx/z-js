@@ -21,6 +21,7 @@ describe('package root', () => {
       'typingMiddleware', 'fileSink', 'parseCron', 'nextCronDate',
       'shutdownAll', 'installGracefulShutdown', 'formatHelp',
       'registerHelpCommand', 'syncBotCommands', 'parseMessageLink',
+      'traceMiddleware', 'recoverMiddleware', 'timingMiddleware', 'UserStore',
     ]) {
       assert.ok(zjs[name] !== undefined, `missing export: ${name}`);
     }

@@ -53,6 +53,14 @@ function toReplyMarkup(rows, mtcute) {
   return builder.asReply();
 }
 
+/** Wrap a bare `{ file, … }` object into a typed media object; pass everything else through. */
+function wrapMedia(type, media) {
+  if (media !== null && typeof media === 'object' && !('type' in media) && 'file' in media) {
+    return { type, ...media };
+  }
+  return media;
+}
+
 /** Parse text per mode: 'html' (thtml), 'markdown' (md), anything else = plain. */
 function parseText(mtcute, text, parseMode) {
   if (parseMode === 'html') return mtcute.thtml(String(text));
@@ -678,6 +686,636 @@ export class Client {
       if (page.length < 1) break;
     }
     return out;
+  }
+
+  // ── Peers & users ──────────────────────────────────────────────────
+
+  /** Full chat info (description, members count, linked chat, …). */
+  async getFullChat(chatId) {
+    const raw = this._requireRaw('read chats');
+    if (typeof raw.getFullChat !== 'function') throw new AuthError('underlying client cannot read full chats');
+    return raw.getFullChat(chatId);
+  }
+
+  /** Basic user info by id/username/phone. */
+  async getUser(userId) {
+    const raw = this._requireRaw('read users');
+    if (typeof raw.getUser !== 'function') throw new AuthError('underlying client cannot read users');
+    return raw.getUser(userId);
+  }
+
+  /** Full user info (profile extras, facts, …). */
+  async getFullUser(userId) {
+    const raw = this._requireRaw('read users');
+    if (typeof raw.getFullUser !== 'function') throw new AuthError('underlying client cannot read full users');
+    return raw.getFullUser(userId);
+  }
+
+  /** Resolve any peer reference to a Peer object (chat or user). */
+  async getPeer(peer) {
+    const raw = this._requireRaw('resolve peers');
+    if (typeof raw.getPeer !== 'function') throw new AuthError('underlying client cannot resolve peers');
+    return raw.getPeer(peer);
+  }
+
+  /** This account's public username, or null when unset. */
+  async getMyUsername() {
+    const raw = this._requireRaw('read profile');
+    if (typeof raw.getMyUsername !== 'function') throw new AuthError('underlying client cannot read username');
+    return raw.getMyUsername();
+  }
+
+  /**
+   * Resolve any peer reference (id, @username, phone, 'me') to its
+   * marked numeric id: users/chats as-is, channels as `-100…`.
+   * @param {number|string} peerId
+   * @param {boolean} [force=false] bypass cached resolution
+   * @returns {Promise<number|null>} numeric id, or null when unextractable
+   */
+  async resolvePeerId(peerId, force = false) {
+    const raw = this._requireRaw('resolve peers');
+    if (typeof raw.resolvePeer !== 'function') throw new AuthError('underlying client cannot resolve peers');
+    const resolved = await raw.resolvePeer(peerId, force);
+    const num = (v) => {
+      if (v === undefined || v === null) return null;
+      if (typeof v === 'number') return v;
+      if (typeof v.toNumber === 'function') return v.toNumber();
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    if (resolved === null || resolved === undefined) return null;
+    if (typeof resolved === 'number') return resolved;
+    const channelId = num(resolved.channelId);
+    if (channelId !== null) return Number(`-100${channelId}`);
+    return num(resolved.chatId) ?? num(resolved.userId);
+  }
+
+  // ── Media shortcuts (via sendMedia) ────────────────────────────────
+
+  /** Send a video. `video` may be a file id/URL or `{ file, … }`. */
+  async sendVideo(chatId, video, opts = {}) {
+    return this.sendMedia(chatId, wrapMedia('video', video), opts);
+  }
+
+  /** Send a document/file. */
+  async sendDocument(chatId, document, opts = {}) {
+    return this.sendMedia(chatId, wrapMedia('document', document), opts);
+  }
+
+  /** Send an audio file. */
+  async sendAudio(chatId, audio, opts = {}) {
+    return this.sendMedia(chatId, wrapMedia('audio', audio), opts);
+  }
+
+  /** Send a voice message. */
+  async sendVoice(chatId, voice, opts = {}) {
+    return this.sendMedia(chatId, wrapMedia('voice', voice), opts);
+  }
+
+  /** Send an animation (GIF). */
+  async sendAnimation(chatId, animation, opts = {}) {
+    return this.sendMedia(chatId, wrapMedia('animation', animation), opts);
+  }
+
+  // ── Dialogs ────────────────────────────────────────────────────────
+
+  /**
+   * Collect dialogs via mtcute's async iterator.
+   * @param {object} [options] `{ limit=100, params }` (params forwarded)
+   * @returns {Promise<any[]>}
+   */
+  async collectDialogs(options = {}) {
+    const raw = this._requireRaw('list dialogs');
+    if (typeof raw.iterDialogs !== 'function') throw new AuthError('underlying client cannot iterate dialogs');
+    const limit = Math.max(0, options.limit ?? 100);
+    const out = [];
+    for await (const dialog of raw.iterDialogs(options.params)) {
+      out.push(dialog);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /** Find dialogs for the given peers (ids/usernames). */
+  async findDialogs(peers) {
+    const raw = this._requireRaw('find dialogs');
+    if (typeof raw.findDialogs !== 'function') throw new AuthError('underlying client cannot find dialogs');
+    return raw.findDialogs(peers);
+  }
+
+  /** Mark a chat as unread (optionally a topic via `params.topicPeer`). */
+  async markChatUnread(chatId, params) {
+    const raw = this._requireRaw('mark chats');
+    if (typeof raw.markChatUnread !== 'function') throw new AuthError('underlying client cannot mark chats unread');
+    return raw.markChatUnread(chatId, params);
+  }
+
+  /** Archive chats (move to the Archive folder). */
+  async archiveChats(chats) {
+    const raw = this._requireRaw('archive chats');
+    if (typeof raw.archiveChats !== 'function') throw new AuthError('underlying client cannot archive chats');
+    return raw.archiveChats(chats);
+  }
+
+  /** Unarchive chats (move back to the main list). */
+  async unarchiveChats(chats) {
+    const raw = this._requireRaw('unarchive chats');
+    if (typeof raw.unarchiveChats !== 'function') throw new AuthError('underlying client cannot unarchive chats');
+    return raw.unarchiveChats(chats);
+  }
+
+  /**
+   * Notify that a chat was opened (keeps updates flowing for it).
+   * Avoid opening more than a handful of chats at once.
+   */
+  async openChat(chatId) {
+    const raw = this._requireRaw('open chats');
+    if (typeof raw.openChat !== 'function') throw new AuthError('underlying client cannot open chats');
+    return raw.openChat(chatId);
+  }
+
+  /** Notify that a chat was closed (undoes {@link Client#openChat}). */
+  async closeChat(chatId) {
+    const raw = this._requireRaw('close chats');
+    if (typeof raw.closeChat !== 'function') throw new AuthError('underlying client cannot close chats');
+    return raw.closeChat(chatId);
+  }
+
+  // ── Messages & history ─────────────────────────────────────────────
+
+  /** Fetch messages by id (nulls where a message is inaccessible). */
+  async getMessages(chatId, ids, fromReply = false) {
+    const raw = this._requireRaw('read messages');
+    if (typeof raw.getMessages !== 'function') throw new AuthError('underlying client cannot fetch messages');
+    return raw.getMessages(chatId, ids, fromReply);
+  }
+
+  /** Fetch a message from any `t.me/…` link. */
+  async getMessageByLink(link) {
+    const raw = this._requireRaw('read messages');
+    if (typeof raw.getMessageByLink !== 'function') throw new AuthError('underlying client cannot fetch by link');
+    return raw.getMessageByLink(link);
+  }
+
+  /**
+   * Delete dialog history. `params.mode`: 'delete' (messages + dialog)
+   * or 'clear' (messages only); `params.maxId` bounds the deletion.
+   */
+  async deleteHistory(chatId, params) {
+    const raw = this._requireRaw('delete history');
+    if (typeof raw.deleteHistory !== 'function') throw new AuthError('underlying client cannot delete history');
+    return raw.deleteHistory(chatId, params);
+  }
+
+  /** Mark history as read up to `params.maxId` (0 = everything). */
+  async readHistory(chatId, params) {
+    const raw = this._requireRaw('read history');
+    if (typeof raw.readHistory !== 'function') throw new AuthError('underlying client cannot mark history read');
+    return raw.readHistory(chatId, params);
+  }
+
+  /**
+   * Async iterator over chat history (wrapper over raw `iterHistory`).
+   * @param {number|string} chatId
+   * @param {object} [params] forwarded (`limit`, `offset`, …)
+   * @returns {AsyncIterable<any>}
+   */
+  iterHistory(chatId, params) {
+    const raw = this._requireRaw('iterate history');
+    if (typeof raw.iterHistory !== 'function') throw new AuthError('underlying client cannot iterate history');
+    return raw.iterHistory(chatId, params);
+  }
+
+  // ── Chat management ────────────────────────────────────────────────
+
+  /**
+   * Create a legacy group with invited users.
+   * @param {string} title
+   * @param {any} users user id(s)/username(s)/phone(s) to invite
+   * @param {object} [opts] `{ ttlPeriod }` seconds
+   */
+  async createGroup(title, users, opts = {}) {
+    const raw = this._requireRaw('create groups');
+    if (typeof raw.createGroup !== 'function') throw new AuthError('underlying client cannot create groups');
+    return raw.createGroup({ title, users, ttlPeriod: opts.ttlPeriod });
+  }
+
+  /**
+   * Create a supergroup (optionally a forum).
+   * @param {string} title
+   * @param {object} [opts] `{ description, forum, ttlPeriod }`
+   */
+  async createSupergroup(title, opts = {}) {
+    const raw = this._requireRaw('create supergroups');
+    if (typeof raw.createSupergroup !== 'function') throw new AuthError('underlying client cannot create supergroups');
+    return raw.createSupergroup({
+      title,
+      description: opts.description,
+      forum: opts.forum,
+      ttlPeriod: opts.ttlPeriod,
+    });
+  }
+
+  /** Create a broadcast channel. @param {string} title @param {object} [opts] `{ description }` */
+  async createChannel(title, opts = {}) {
+    const raw = this._requireRaw('create channels');
+    if (typeof raw.createChannel !== 'function') throw new AuthError('underlying client cannot create channels');
+    return raw.createChannel({ title, description: opts.description });
+  }
+
+  /** Join a chat by id/username/invite link. Returns join result info. */
+  async joinChat(chatId) {
+    const raw = this._requireRaw('join chats');
+    if (typeof raw.joinChat !== 'function') throw new AuthError('underlying client cannot join chats');
+    return raw.joinChat(chatId);
+  }
+
+  /** Leave a chat. @param {object} [opts] `{ clear }` clear history after leaving (legacy groups) */
+  async leaveChat(chatId, opts = {}) {
+    const raw = this._requireRaw('leave chats');
+    if (typeof raw.leaveChat !== 'function') throw new AuthError('underlying client cannot leave chats');
+    return raw.leaveChat(chatId, opts);
+  }
+
+  async setChatTitle(chatId, title) {
+    const raw = this._requireRaw('edit chats');
+    if (typeof raw.setChatTitle !== 'function') throw new AuthError('underlying client cannot set chat titles');
+    return raw.setChatTitle(chatId, title);
+  }
+
+  async setChatDescription(chatId, description) {
+    const raw = this._requireRaw('edit chats');
+    if (typeof raw.setChatDescription !== 'function') throw new AuthError('underlying client cannot set chat descriptions');
+    return raw.setChatDescription(chatId, description);
+  }
+
+  /** Set chat photo/video. `params`: `{ type?: 'photo'|'video', photo?, video? }` (forwarded). */
+  async setChatPhoto(chatId, params = {}) {
+    const raw = this._requireRaw('edit chats');
+    if (typeof raw.setChatPhoto !== 'function') throw new AuthError('underlying client cannot set chat photos');
+    return raw.setChatPhoto({ chatId, type: 'photo', ...params });
+  }
+
+  async deleteChatPhoto(chatId) {
+    const raw = this._requireRaw('edit chats');
+    if (typeof raw.deleteChatPhoto !== 'function') throw new AuthError('underlying client cannot delete chat photos');
+    return raw.deleteChatPhoto(chatId);
+  }
+
+  /** Set (or clear with `null`) a public username. */
+  async setChatUsername(chatId, username) {
+    const raw = this._requireRaw('edit chats');
+    if (typeof raw.setChatUsername !== 'function') throw new AuthError('underlying client cannot set chat usernames');
+    return raw.setChatUsername(chatId, username);
+  }
+
+  /** Delete a legacy group chat you own. */
+  async deleteGroup(chatId) {
+    const raw = this._requireRaw('delete chats');
+    if (typeof raw.deleteGroup !== 'function') throw new AuthError('underlying client cannot delete groups');
+    return raw.deleteGroup(chatId);
+  }
+
+  /** Delete a supergroup you own. */
+  async deleteSupergroup(chatId) {
+    const raw = this._requireRaw('delete chats');
+    if (typeof raw.deleteSupergroup !== 'function') throw new AuthError('underlying client cannot delete supergroups');
+    return raw.deleteSupergroup(chatId);
+  }
+
+  /** Delete a channel you own. */
+  async deleteChannel(chatId) {
+    const raw = this._requireRaw('delete chats');
+    if (typeof raw.deleteChannel !== 'function') throw new AuthError('underlying client cannot delete channels');
+    return raw.deleteChannel(chatId);
+  }
+
+  /** Ban a member (requires admin rights). `params`: `{ untilDate, revokeMessages, … }`. */
+  async banChatMember(chatId, participantId, params = {}) {
+    const raw = this._requireRaw('moderate chats');
+    if (typeof raw.banChatMember !== 'function') throw new AuthError('underlying client cannot ban members');
+    return raw.banChatMember({ chatId, participantId, ...params });
+  }
+
+  /** Unban a member (they may rejoin via public link/invite). */
+  async unbanChatMember(chatId, participantId) {
+    const raw = this._requireRaw('moderate chats');
+    if (typeof raw.unbanChatMember !== 'function') throw new AuthError('underlying client cannot unban members');
+    return raw.unbanChatMember({ chatId, participantId });
+  }
+
+  /** Kick a member (ban + immediate unban). */
+  async kickChatMember(chatId, userId) {
+    const raw = this._requireRaw('moderate chats');
+    if (typeof raw.kickChatMember !== 'function') throw new AuthError('underlying client cannot kick members');
+    return raw.kickChatMember({ chatId, userId });
+  }
+
+  /**
+   * Restrict a member. `params.restrictions` is mtcute's permissions
+   * object (see their docs); `{ untilDate }` optional.
+   */
+  async restrictChatMember(chatId, userId, params = {}) {
+    const raw = this._requireRaw('moderate chats');
+    if (typeof raw.restrictChatMember !== 'function') throw new AuthError('underlying client cannot restrict members');
+    return raw.restrictChatMember({ chatId, userId, ...params });
+  }
+
+  /** Grant/remove admin rights. `rights` is mtcute's admin-rights object. */
+  async editAdminRights(chatId, userId, rights) {
+    const raw = this._requireRaw('moderate chats');
+    if (typeof raw.editAdminRights !== 'function') throw new AuthError('underlying client cannot edit admin rights');
+    return raw.editAdminRights({ chatId, userId, rights });
+  }
+
+  /** Single chat member lookup (null when not a member). */
+  async getChatMember(chatId, userId) {
+    const raw = this._requireRaw('read members');
+    if (typeof raw.getChatMember !== 'function') throw new AuthError('underlying client cannot read members');
+    return raw.getChatMember({ chatId, userId });
+  }
+
+  /** Set supergroup slow-mode delay in seconds (0 disables). */
+  async setSlowMode(chatId, seconds) {
+    const raw = this._requireRaw('moderate chats');
+    if (typeof raw.setSlowMode !== 'function') throw new AuthError('underlying client cannot set slow mode');
+    return raw.setSlowMode(chatId, seconds);
+  }
+
+  // ── Contacts ───────────────────────────────────────────────────────
+
+  /** All contacts (users only). */
+  async getContacts() {
+    const raw = this._requireRaw('read contacts');
+    if (typeof raw.getContacts !== 'function') throw new AuthError('underlying client cannot read contacts');
+    return raw.getContacts();
+  }
+
+  /**
+   * Add a contact. Accepts `(userId, firstName, lastName?)`
+   * or a single params object `{ userId, firstName, lastName? }`.
+   */
+  async addContact(userIdOrParams, firstName, lastName) {
+    const raw = this._requireRaw('add contacts');
+    if (typeof raw.addContact !== 'function') throw new AuthError('underlying client cannot add contacts');
+    const params = typeof userIdOrParams === 'object' && userIdOrParams !== null
+      ? userIdOrParams
+      : { userId: userIdOrParams, firstName, lastName };
+    return raw.addContact(params);
+  }
+
+  /** Delete contacts by id/username. Returns the deleted users. */
+  async deleteContacts(userIds) {
+    const raw = this._requireRaw('delete contacts');
+    if (typeof raw.deleteContacts !== 'function') throw new AuthError('underlying client cannot delete contacts');
+    return raw.deleteContacts(userIds);
+  }
+
+  /** Import contacts (`[{ phoneNumber, firstName, lastName? }]`). */
+  async importContacts(contacts) {
+    const raw = this._requireRaw('import contacts');
+    if (typeof raw.importContacts !== 'function') throw new AuthError('underlying client cannot import contacts');
+    return raw.importContacts(contacts);
+  }
+
+  /** Block a user (they can no longer message you). */
+  async blockUser(id) {
+    const raw = this._requireRaw('block users');
+    if (typeof raw.blockUser !== 'function') throw new AuthError('underlying client cannot block users');
+    return raw.blockUser(id);
+  }
+
+  /** Unblock a user. */
+  async unblockUser(id) {
+    const raw = this._requireRaw('unblock users');
+    if (typeof raw.unblockUser !== 'function') throw new AuthError('underlying client cannot unblock users');
+    return raw.unblockUser(id);
+  }
+
+  // ── Bots ───────────────────────────────────────────────────────────
+
+  /** Bot info (description, short description, commands…). Bots: own; users: any owned bot. */
+  async getBotInfo(params = {}) {
+    const raw = this._requireRaw('read bot info');
+    if (typeof raw.getBotInfo !== 'function') throw new AuthError('underlying client cannot read bot info');
+    return raw.getBotInfo(params);
+  }
+
+  /** Update bot info. `params`: `{ bot?, name?, description?, shortDescription? }`. */
+  async setBotInfo(params = {}) {
+    const raw = this._requireRaw('edit bot info');
+    if (typeof raw.setBotInfo !== 'function') throw new AuthError('underlying client cannot edit bot info');
+    return raw.setBotInfo(params);
+  }
+
+  /**
+   * Current BotFather command menu as plain `{ command, description }[]`.
+   * Pair with {@link Client#setCommands}.
+   */
+  async myCommands(params) {
+    const raw = this._requireRaw('read bot commands');
+    if (typeof raw.getMyCommands !== 'function') throw new AuthError('underlying client cannot read bot commands');
+    const list = await raw.getMyCommands(params);
+    return (list ?? []).map((c) => ({ command: c.command, description: c.description ?? '' }));
+  }
+
+  /** Delete the bot command menu for a scope (bots only). */
+  async deleteMyCommands(params) {
+    const raw = this._requireRaw('delete bot commands');
+    if (typeof raw.deleteMyCommands !== 'function') throw new AuthError('underlying client cannot delete bot commands');
+    return raw.deleteMyCommands(params);
+  }
+
+  // ── Forum topics ───────────────────────────────────────────────────
+
+  /** One page of forum topics (array with `.total` and opaque `.next`). */
+  async getForumTopics(chatId, params) {
+    const raw = this._requireRaw('read forum topics');
+    if (typeof raw.getForumTopics !== 'function') throw new AuthError('underlying client cannot read forum topics');
+    return raw.getForumTopics(chatId, params);
+  }
+
+  /** Collect forum topics across pages. */
+  async collectForumTopics(chatId, options = {}) {
+    const limit = Math.max(0, options.limit ?? 100);
+    const out = [];
+    let offset;
+    while (out.length < limit) {
+      const page = await this.getForumTopics(chatId, {
+        query: options.query,
+        limit: Math.min(100, limit - out.length),
+        offset,
+      });
+      if (!page?.length) break;
+      out.push(...page);
+      offset = page.next;
+      if (!offset) break;
+    }
+    return out;
+  }
+
+  /** Create a forum topic. `opts`: `{ icon, sendAs }` (icon = RGB color number or custom emoji id). */
+  async createForumTopic(chatId, title, opts = {}) {
+    const raw = this._requireRaw('manage forum topics');
+    if (typeof raw.createForumTopic !== 'function') throw new AuthError('underlying client cannot create forum topics');
+    return raw.createForumTopic({ chatId, title, ...opts });
+  }
+
+  /** Edit a forum topic (title/icon/closed/hidden flags via `params`). */
+  async editForumTopic(chatId, topicId, params = {}) {
+    const raw = this._requireRaw('manage forum topics');
+    if (typeof raw.editForumTopic !== 'function') throw new AuthError('underlying client cannot edit forum topics');
+    return raw.editForumTopic({ chatId, topicId, ...params });
+  }
+
+  /** Pin/unpin a forum topic. */
+  async toggleForumTopicPinned(chatId, topicId, pinned = true) {
+    const raw = this._requireRaw('manage forum topics');
+    if (typeof raw.toggleForumTopicPinned !== 'function') throw new AuthError('underlying client cannot pin forum topics');
+    return raw.toggleForumTopicPinned({ chatId, topicId, pinned });
+  }
+
+  /** Close/reopen a forum topic. */
+  async toggleForumTopicClosed(chatId, topicId, closed = true) {
+    const raw = this._requireRaw('manage forum topics');
+    if (typeof raw.toggleForumTopicClosed !== 'function') throw new AuthError('underlying client cannot close forum topics');
+    return raw.toggleForumTopicClosed({ chatId, topicId, closed });
+  }
+
+  // ── Invite links ───────────────────────────────────────────────────
+
+  /** One page of invite links (array with `.total` and opaque `.next`). */
+  async getInviteLinks(chatId, params) {
+    const raw = this._requireRaw('read invite links');
+    if (typeof raw.getInviteLinks !== 'function') throw new AuthError('underlying client cannot read invite links');
+    return raw.getInviteLinks(chatId, params);
+  }
+
+  /** Collect invite links across pages. */
+  async collectInviteLinks(chatId, options = {}) {
+    const limit = Math.max(0, options.limit ?? 100);
+    const out = [];
+    let offset;
+    while (out.length < limit) {
+      const page = await this.getInviteLinks(chatId, {
+        admin: options.admin,
+        revoked: options.revoked,
+        limit: Math.min(100, limit - out.length),
+        offset,
+      });
+      if (!page?.length) break;
+      out.push(...page);
+      offset = page.next;
+      if (!offset) break;
+    }
+    return out;
+  }
+
+  /** Edit an invite link (expiry, usage limit, approval, name…). */
+  async editInviteLink(chatId, link, params = {}) {
+    const raw = this._requireRaw('edit invite links');
+    if (typeof raw.editInviteLink !== 'function') throw new AuthError('underlying client cannot edit invite links');
+    return raw.editInviteLink({ chatId, link, ...params });
+  }
+
+  /** Revoke an invite link. Returns the revoked link object. */
+  async revokeInviteLink(chatId, link) {
+    const raw = this._requireRaw('revoke invite links');
+    if (typeof raw.revokeInviteLink !== 'function') throw new AuthError('underlying client cannot revoke invite links');
+    return raw.revokeInviteLink(chatId, link);
+  }
+
+  /** Export (create or fetch) the primary invite link of a chat. */
+  async exportInviteLink(chatId) {
+    const raw = this._requireRaw('read invite links');
+    if (typeof raw.exportInviteLink !== 'function') throw new AuthError('underlying client cannot export invite links');
+    return raw.exportInviteLink(chatId);
+  }
+
+  /** The primary (permanent) invite link of a chat. */
+  async getPrimaryInviteLink(chatId) {
+    const raw = this._requireRaw('read invite links');
+    if (typeof raw.getPrimaryInviteLink !== 'function') throw new AuthError('underlying client cannot read invite links');
+    return raw.getPrimaryInviteLink(chatId);
+  }
+
+  // ── Reactions, votes, search, misc ─────────────────────────────────
+
+  /**
+   * Set reactions on a message. `emoji` is an emoji string, an array of
+   * them, or `null` to remove all reactions.
+   * @param {number|string} chatId
+   * @param {number} messageId
+   * @param {string|string[]|null} emoji
+   * @param {object} [opts] `{ big }` big animated reaction
+   */
+  async sendReaction(chatId, messageId, emoji, opts = {}) {
+    const raw = this._requireRaw('send reactions');
+    if (typeof raw.sendReaction !== 'function') throw new AuthError('underlying client cannot send reactions');
+    return raw.sendReaction({ chatId, message: messageId, emoji, big: opts.big });
+  }
+
+  /**
+   * Vote in a poll (or retract with `null` options).
+   * @param {number|string} chatId
+   * @param {number} messageId
+   * @param {number[]|null} options answer indexes (0-based)
+   */
+  async sendVote(chatId, messageId, options) {
+    const raw = this._requireRaw('vote in polls');
+    if (typeof raw.sendVote !== 'function') throw new AuthError('underlying client cannot vote in polls');
+    return raw.sendVote({ chatId, message: messageId, options });
+  }
+
+  /**
+   * Search messages (globally, or inside one chat).
+   * @param {string} query
+   * @param {object} [opts] `{ chatId, limit, offset, addOffset, minId, maxId }`
+   */
+  async searchMessages(query, opts = {}) {
+    const raw = this._requireRaw('search messages');
+    if (typeof raw.searchMessages !== 'function') throw new AuthError('underlying client cannot search messages');
+    return raw.searchMessages({ query, ...opts });
+  }
+
+  /** Global search across chats. `opts`: `{ limit, filter, offset, minDate, maxDate }`. */
+  async searchGlobal(query, opts = {}) {
+    const raw = this._requireRaw('search messages');
+    if (typeof raw.searchGlobal !== 'function') throw new AuthError('underlying client cannot search globally');
+    return raw.searchGlobal({ query, ...opts });
+  }
+
+  /** Preview the link embed Telegram would generate for this text. */
+  async getWebPagePreview(text) {
+    const raw = this._requireRaw('fetch previews');
+    if (typeof raw.getWebPagePreview !== 'function') throw new AuthError('underlying client cannot fetch link previews');
+    return raw.getWebPagePreview(text);
+  }
+
+  /** Log out of this account/session (destructive — the client is unusable afterwards). */
+  async logOut() {
+    const raw = this._requireRaw('log out');
+    if (typeof raw.logOut !== 'function') throw new AuthError('underlying client cannot log out');
+    return raw.logOut();
+  }
+
+  /**
+   * Upload a file and get a reusable uploaded-file reference
+   * (pass to media methods instead of re-uploading the same bytes).
+   * @param {any} file path/Buffer/Uint8Array/stream (mtcute UploadFileLike)
+   * @param {object} [params] forwarded (`fileName`, `mimeType`, `progressCallback`, …)
+   */
+  async uploadFile(file, params = {}) {
+    const raw = this._requireRaw('upload files');
+    if (typeof raw.uploadFile !== 'function') throw new AuthError('underlying client cannot upload files');
+    return raw.uploadFile({ file, ...params });
+  }
+
+  /** Download a file fully into memory as bytes. */
+  async downloadBuffer(location, params) {
+    const raw = this._requireRaw('download files');
+    if (typeof raw.downloadAsBuffer !== 'function') throw new AuthError('underlying client cannot download to buffer');
+    return raw.downloadAsBuffer(location, params);
   }
 
   /** Clear the bot's command list for a scope. Bots only. */
