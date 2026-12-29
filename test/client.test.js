@@ -10,7 +10,9 @@ describe('package root', () => {
   it('exposes the public API without needing credentials or network', () => {
     for (const name of [
       'Client', 'ClientManager', 'BotRouter', 'UserbotRouter', 'JsonStore',
-      'Keyboard', 'parseCommand', 'loadConfig', 'createLogger', 'TtlCache',
+      'Keyboard', 'Menu', 'parseCommand', 'loadConfig', 'createLogger', 'TtlCache',
+      'retry', 'Backoff', 'Scheduler', 'paginate', 'pageKeyboard', 'createI18n',
+      'ConversationManager', 'loadPlugins', 'broadcast', 'BroadcastJob',
     ]) {
       assert.equal(typeof zjs[name], 'function', `missing export: ${name}`);
     }

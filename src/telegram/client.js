@@ -288,4 +288,91 @@ export class Client {
     const raw = this._requireRaw('answer inline queries');
     return raw.answerInlineQuery(query, results, params);
   }
+
+  /**
+   * Send a single media (photo/document/…) to a chat.
+   * `media` is anything mtcute accepts: a file id string, a local path,
+   * a Buffer/Uint8Array, or an InputMedia-like object.
+   *
+   * @param {number|string} chatId
+   * @param {any} media
+   * @param {object} [opts]
+   * @param {string} [opts.caption]             media caption (HTML when parseMode='html')
+   * @param {'html'|'plain'} [opts.parseMode]
+   * @param {import('../ui/keyboards.js').Keyboard|Array} [opts.keyboard]
+   * @param {object} [opts.replyMarkup]         pre-built mtcute markup (wins over keyboard)
+   * @param {(uploaded: number, total: number) => void} [opts.progressCallback]
+   * @param {...any} opts rest is forwarded to mtcute's sendMedia params
+   */
+  async sendMedia(chatId, media, opts = {}) {
+    const raw = this._requireRaw('send media');
+    const { caption, parseMode, keyboard, ...params } = opts;
+    if (keyboard !== undefined && params.replyMarkup === undefined) {
+      const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
+      if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+    }
+    if (caption !== undefined) {
+      params.caption = parseMode === 'html' ? this._mtcute.thtml(String(caption)) : caption;
+    }
+    return raw.sendMedia(chatId, media, params);
+  }
+
+  /**
+   * Send a photo. Shorthand for {@link sendMedia} with a photo media.
+   * @param {number|string} chatId
+   * @param {any} photo file id, path, or mtcute photo media input
+   * @param {object} [opts] see sendMedia
+   */
+  async sendPhoto(chatId, photo, opts = {}) {
+    const media = this._mtcute && photo !== null && typeof photo === 'object' && !('type' in photo)
+      ? this._mtcute.InputMedia?.photo?.(photo) ?? photo
+      : photo;
+    return this.sendMedia(chatId, media, opts);
+  }
+
+  /**
+   * Delete messages by id from a chat.
+   * @param {number|string} chatId
+   * @param {number|number[]} ids
+   * @param {object} [params] forwarded (e.g. `{ revoke: true }`)
+   */
+  async deleteMessages(chatId, ids, params) {
+    const raw = this._requireRaw('delete messages');
+    const list = Array.isArray(ids) ? ids : [ids];
+    if (typeof raw.deleteMessagesById === 'function') {
+      return raw.deleteMessagesById(chatId, list, params);
+    }
+    throw new AuthError('underlying client cannot delete messages by id');
+  }
+
+  /**
+   * Forward messages by id between chats (max 100 per call on Telegram).
+   * @param {number|string} toChatId
+   * @param {number|string} fromChatId
+   * @param {number|number[]} ids
+   * @param {object} [params] forwarded (`silent`, `schedule`, …)
+   */
+  async forwardMessages(toChatId, fromChatId, ids, params = {}) {
+    const raw = this._requireRaw('forward messages');
+    const list = Array.isArray(ids) ? ids : [ids];
+    if (typeof raw.forwardMessagesById === 'function') {
+      return raw.forwardMessagesById({ toChatId, fromChatId, messages: list, ...params });
+    }
+    throw new AuthError('underlying client cannot forward messages');
+  }
+
+  /**
+   * Pin a message in a chat.
+   * @param {any} message mtcute Message or `{ chatId, message }` id pair
+   * @param {object} [params] forwarded (`silent`, `notify`, …)
+   */
+  async pinMessage(message, params = {}) {
+    const raw = this._requireRaw('pin messages');
+    const target = message && typeof message === 'object' && 'chatId' in message && 'message' in message
+      && typeof message.message === 'number'
+      ? message
+      : { message };
+    if (typeof raw.pinMessage === 'function') return raw.pinMessage({ ...target, ...params });
+    throw new AuthError('underlying client cannot pin messages');
+  }
 }

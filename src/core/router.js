@@ -180,8 +180,16 @@ export class Router {
   }
 
   async _runFallback(ctx) {
-    if (!this._fallback) return false;
-    return this._run(ctx, [], this._fallback);
+    if (this._fallback) return this._run(ctx, [], this._fallback);
+    // Even without a fallback handler, global middleware must see the
+    // update: intercepting middleware (e.g. conversations) consumes
+    // plain-text messages here. `true` means "consumed by middleware";
+    // `false` means it reached the end of the chain untouched.
+    let reachedEnd = false;
+    await this._run(ctx, [], async () => {
+      reachedEnd = true;
+    });
+    return !reachedEnd;
   }
 
   /** Run global + route middleware around `handler`; contain errors. */
