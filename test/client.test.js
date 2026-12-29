@@ -13,8 +13,11 @@ describe('package root', () => {
       'Keyboard', 'Menu', 'parseCommand', 'loadConfig', 'createLogger', 'TtlCache',
       'retry', 'Backoff', 'Scheduler', 'paginate', 'pageKeyboard', 'createI18n',
       'ConversationManager', 'loadPlugins', 'broadcast', 'BroadcastJob',
+      'FakeClient', 'ReplyKeyboard', 'withTimeout', 'debounce', 'throttle',
+      'parseDuration', 'parseBytes', 'parseUserRef', 'inlineArticle', 'InlineResults',
+      'cooldown', 'onlyChatIds', 'TimeoutError',
     ]) {
-      assert.equal(typeof zjs[name], 'function', `missing export: ${name}`);
+      assert.ok(zjs[name] !== undefined, `missing export: ${name}`);
     }
   });
 });

@@ -5,6 +5,7 @@
  */
 
 import { AccessDeniedError } from './errors.js';
+import { RateLimiter } from './cache.js';
 
 /**
  * @param {Iterable<number>} ids
@@ -87,4 +88,54 @@ export async function onlyOutgoing(ctx, next) {
 export async function onlyIncoming(ctx, next) {
   if (ctx.isOutgoing) deny('Access denied: incoming messages only');
   return next();
+}
+
+/**
+ * Per-sender cooldown: allows `limit` executions per `windowMs`, then
+ * denies until the window resets. Each call creates an independent
+ * limiter, so one guard instance == one budget.
+ *
+ * @param {number} windowMs cooldown window (e.g. 60_000 for 1/min)
+ * @param {object} [options]
+ * @param {number} [options.limit=1]
+ * @param {string} [options.message] denial message (supports `{wait}` = seconds left, rounded up)
+ * @returns {Function} middleware
+ */
+export function cooldown(windowMs, options = {}) {
+  const limiter = new RateLimiter({ limit: options.limit ?? 1, windowMs });
+  const message = options.message ?? 'Slow down — try again in {wait}s';
+  return async function cooldownGuard(ctx, next) {
+    if (ctx.senderId !== undefined && !limiter.take(ctx.senderId)) {
+      const wait = Math.ceil(limiter.retryAfter(ctx.senderId) / 1000);
+      deny(message.replace('{wait}', String(Math.max(1, wait))));
+    }
+    return next();
+  };
+}
+
+/**
+ * Only allow updates from the given chat ids (e.g. a log channel).
+ * @param {Iterable<number>|number} ids
+ * @param {string} [message]
+ */
+export function onlyChatIds(ids, message = 'Access denied: wrong chat') {
+  const set = typeof ids === 'number' ? idSet([ids]) : idSet(ids);
+  return async function onlyChatIdsGuard(ctx, next) {
+    if (ctx.chatId === undefined || !set.has(Number(ctx.chatId))) deny(message);
+    return next();
+  };
+}
+
+/**
+ * Generic conditional guard: `condition` is a boolean or `(ctx) => boolean`
+ * (sync or async). Denies when it evaluates to false.
+ * @param {boolean|((ctx: any) => boolean|Promise<boolean>)} condition
+ * @param {string} [message]
+ */
+export function when(condition, message = 'Access denied') {
+  return async function whenGuard(ctx, next) {
+    const ok = typeof condition === 'function' ? await condition(ctx) : condition;
+    if (!ok) deny(message);
+    return next();
+  };
 }

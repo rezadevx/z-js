@@ -18,9 +18,11 @@ const encoder = new TextEncoder();
 /**
  * Convert plain z-js keyboard rows (`[{ text, data|url }]`) into an
  * mtcute inline-markup object using the lazily loaded module namespace.
+ * (mtcute exposes `BotKeyboardBuilder` at runtime — there is no
+ * top-level `builder()` export.)
  */
 function toInlineMarkup(rows, mtcute) {
-  const builder = mtcute.builder();
+  const builder = new mtcute.BotKeyboardBuilder();
   for (const row of rows) {
     builder.row(
       row.map((btn) =>
@@ -31,6 +33,31 @@ function toInlineMarkup(rows, mtcute) {
     );
   }
   return builder.asInline();
+}
+
+/**
+ * Convert plain reply-keyboard rows (`[{ text, requestContact?,
+ * requestLocation? }]`) into an mtcute reply-markup object.
+ */
+function toReplyMarkup(rows, mtcute) {
+  const builder = new mtcute.BotKeyboardBuilder();
+  for (const row of rows) {
+    builder.row(
+      row.map((btn) => {
+        if (btn.requestContact) return { type: 'request_contact', text: btn.text };
+        if (btn.requestLocation) return { type: 'request_geo', text: btn.text };
+        return { type: 'text', text: btn.text };
+      }),
+    );
+  }
+  return builder.asReply();
+}
+
+/** Parse text per mode: 'html' (thtml), 'markdown' (md), anything else = plain. */
+function parseText(mtcute, text, parseMode) {
+  if (parseMode === 'html') return mtcute.thtml(String(text));
+  if (parseMode === 'markdown') return mtcute.md(String(text));
+  return text;
 }
 
 export class Client {
@@ -214,7 +241,7 @@ export class Client {
    * @param {number|string} chatId peer id, @username, or 'me'
    * @param {string} text
    * @param {object} [opts]
-   * @param {'html'|'plain'} [opts.parseMode] 'html' parses Telegram HTML
+   * @param {'html'|'markdown'|'plain'} [opts.parseMode] 'html'/'markdown' parse markup
    *   (escape untrusted content with ui.escapeHtml first)
    * @param {import('../ui/keyboards.js').Keyboard|Array} [opts.keyboard]
    *   z-js Keyboard instance or plain rows; converted to mtcute markup
@@ -223,12 +250,17 @@ export class Client {
    */
   async send(chatId, text, opts = {}) {
     const raw = this._requireRaw('send messages');
-    const { parseMode, keyboard, ...params } = opts;
-    if (keyboard !== undefined && params.replyMarkup === undefined) {
-      const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
-      if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+    const { parseMode, keyboard, replyKeyboard, ...params } = opts;
+    if (params.replyMarkup === undefined) {
+      if (replyKeyboard !== undefined) {
+        const rows = typeof replyKeyboard.build === 'function' ? replyKeyboard.build() : replyKeyboard;
+        if (Array.isArray(rows) && rows.length) params.replyMarkup = toReplyMarkup(rows, this._mtcute);
+      } else if (keyboard !== undefined) {
+        const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
+        if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+      }
     }
-    const payload = parseMode === 'html' ? this._mtcute.thtml(String(text)) : text;
+    const payload = parseText(this._mtcute, text, parseMode);
     return raw.sendText(chatId, payload, params);
   }
 
@@ -242,7 +274,7 @@ export class Client {
    * @param {any} message mtcute Message, or `{ chatId, message }` id pair
    * @param {string} text
    * @param {object} [opts]
-   * @param {'html'|'plain'} [opts.parseMode]
+   * @param {'html'|'markdown'|'plain'} [opts.parseMode]
    * @param {import('../ui/keyboards.js').Keyboard|Array} [opts.keyboard]
    * @param {object} [opts.replyMarkup] pre-built mtcute markup
    */
@@ -253,7 +285,7 @@ export class Client {
       const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
       if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
     }
-    const payload = parseMode === 'html' ? this._mtcute.thtml(String(text)) : text;
+    const payload = parseText(this._mtcute, text, parseMode);
     const target = message && typeof message === 'object' && 'chatId' in message && 'message' in message
       && typeof message.message === 'number'
       ? message // already an InputMessageId { chatId, message }
@@ -298,7 +330,7 @@ export class Client {
    * @param {any} media
    * @param {object} [opts]
    * @param {string} [opts.caption]             media caption (HTML when parseMode='html')
-   * @param {'html'|'plain'} [opts.parseMode]
+   * @param {'html'|'markdown'|'plain'} [opts.parseMode]
    * @param {import('../ui/keyboards.js').Keyboard|Array} [opts.keyboard]
    * @param {object} [opts.replyMarkup]         pre-built mtcute markup (wins over keyboard)
    * @param {(uploaded: number, total: number) => void} [opts.progressCallback]
@@ -312,9 +344,88 @@ export class Client {
       if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
     }
     if (caption !== undefined) {
-      params.caption = parseMode === 'html' ? this._mtcute.thtml(String(caption)) : caption;
+      params.caption = parseText(this._mtcute, caption, parseMode);
     }
     return raw.sendMedia(chatId, media, params);
+  }
+
+  /**
+   * Send an album (media group) of up to 10 items.
+   * Caption goes on the FIRST item only (Telegram rule).
+   * @param {number|string} chatId
+   * @param {Array<any>} medias file ids, paths, or InputMedia-like objects
+   * @param {object} [opts] forwarded, plus optional `keyboard`/`replyMarkup`
+   * @returns {Promise<any[]>} the sent messages
+   */
+  async sendMediaGroup(chatId, medias, opts = {}) {
+    const raw = this._requireRaw('send media groups');
+    const { keyboard, ...params } = opts;
+    if (keyboard !== undefined && params.replyMarkup === undefined) {
+      const rows = typeof keyboard.build === 'function' ? keyboard.build() : keyboard;
+      if (Array.isArray(rows) && rows.length) params.replyMarkup = toInlineMarkup(rows, this._mtcute);
+    }
+    if (typeof raw.sendMediaGroup !== 'function') {
+      throw new AuthError('underlying client cannot send media groups');
+    }
+    return raw.sendMediaGroup(chatId, medias, params);
+  }
+
+  /**
+   * Download a file (message media / file location) to a local path.
+   * Delegates to the node client's `downloadToFile`.
+   * @param {string} filename dest path
+   * @param {any} location mtcute FileDownloadLocation (e.g. a Message's media)
+   * @param {object} [params] forwarded (`chunkSize`, `progressCallback`, …)
+   */
+  async downloadToFile(filename, location, params) {
+    this._requireRaw('download files');
+    if (typeof this._raw.downloadToFile !== 'function') {
+      throw new AuthError('underlying client cannot download files to disk');
+    }
+    return this._raw.downloadToFile(filename, location, params);
+  }
+
+  /**
+   * Download a file as a Node.js readable stream.
+   * @param {any} location mtcute FileDownloadLocation
+   * @param {object} [params]
+   * @returns {import('node:stream').Readable}
+   */
+  downloadStream(location, params) {
+    this._requireRaw('download files');
+    if (typeof this._raw.downloadAsNodeStream !== 'function') {
+      throw new AuthError('underlying client cannot stream downloads');
+    }
+    return this._raw.downloadAsNodeStream(location, params);
+  }
+
+  /**
+   * Set the bot's command list (the `/` menu in clients). Bots only.
+   * @param {Array<{ command: string, description?: string }>} commands
+   *        leading `/` on names is stripped; empty array clears the list
+   * @param {object} [opts]
+   * @param {any} [opts.scope]     mtcute bot command scope (default scope)
+   * @param {string} [opts.langCode]
+   */
+  async setCommands(commands, opts = {}) {
+    const raw = this._requireRaw('set bot commands');
+    if (typeof raw.setMyCommands !== 'function') {
+      throw new AuthError('underlying client cannot set bot commands (bots only)');
+    }
+    const list = (commands ?? []).map((c) => ({
+      command: String(c.command ?? c.name ?? '').replace(/^\//, ''),
+      description: String(c.description ?? ''),
+    }));
+    return raw.setMyCommands({ commands: list, scope: opts.scope, langCode: opts.langCode });
+  }
+
+  /** Clear the bot's command list for a scope. Bots only. */
+  async clearCommands(opts = {}) {
+    const raw = this._requireRaw('clear bot commands');
+    if (typeof raw.setMyCommands !== 'function') {
+      throw new AuthError('underlying client cannot clear bot commands (bots only)');
+    }
+    return raw.setMyCommands({ commands: null, scope: opts.scope, langCode: opts.langCode });
   }
 
   /**

@@ -67,6 +67,11 @@ export class Context {
     this.data = this.callback ? decodeData(this.callback) : '';
   }
 
+  /** Inline query string (empty for non-inline updates). `ctx.query` stays the raw update object. */
+  get queryText() {
+    return this.kind === 'inline' ? this.text : '';
+  }
+
   get command() {
     return this.parsed?.command ?? null;
   }

@@ -75,11 +75,11 @@ Unprivileged senders are ignored by `UserbotRouter` before parsing; your own out
 | --- | --- |
 | `z-js` (root) | everything below |
 | `core` | `loadDotEnv`, `loadConfig`, `parseCommand`, `splitArgs`, `createLogger`, `TtlCache`, `DedupeSet`, `RateLimiter`, `SerialQueue`, `Emitter`, guards (`onlyPrivileged`, `onlyPrivate`, `onlyGroup`, …), error types |
-| `core` (advanced) | `retry`/`Backoff` (flood-wait aware), `Scheduler` (delay/every/at), `ConversationManager` (multi-step wizards), `loadPlugins`/`definePlugin`, `paginate`/`pageKeyboard`, `createI18n` |
-| `bot` | `BotRouter` — commands, `onCallback`, `onInline`, hears, fallback, middleware |
+| `core` (advanced) | `retry`/`Backoff` (flood-wait aware), `Scheduler` (delay/every/at), `ConversationManager` (multi-step wizards), `loadPlugins`/`definePlugin`, `paginate`/`pageKeyboard`, `createI18n`, `withTimeout`/`debounce`/`throttle`, `parseDuration`/`parseBytes`/`parseUserRef` |
+| `bot` | `BotRouter` — commands, `onCallback`, `onInline`, hears, fallback, middleware; inline result builders (`inlineArticle`, `inlinePhoto`, …) |
 | `userbot` | `UserbotRouter` — privileged filter, `ownerOnly`/`sudoOnly` sugar |
-| `telegram` | `Client` (lazy mtcute; text, media, delete, forward, pin), `ClientManager` (multi-client, `startAll`/`stopAll`/`broadcast`), `broadcast`/`BroadcastJob` |
-| `ui` | HTML format helpers (`bold`, `escapeHtml`, `smallCaps`, `progressBar`, `humanBytes`, `chunkText`, …), `Keyboard`, `Menu` (declarative in-place menus) |
+| `telegram` | `Client` (lazy mtcute; text incl. HTML/Markdown modes, media, albums, downloads, delete/forward/pin, `setCommands`), `ClientManager` (multi-client, `startAll`/`stopAll`/`broadcast`), `broadcast`/`BroadcastJob`, `FakeClient` (offline test double) |
+| `ui` | HTML format helpers (`bold`, `escapeHtml`, `smallCaps`, `progressBar`, `humanBytes`, `chunkText`, …), `Keyboard`, `ReplyKeyboard`, `Menu` (declarative in-place menus) |
 | `storage` | `JsonStore` — debounced, atomic JSON key/value file store |
 
 Handlers receive a normalised `ctx` (`ctx.args`, `ctx.chatId`, `ctx.senderId`, `ctx.isOutgoing`) with `ctx.reply()`, `ctx.edit()`, `ctx.answer()`, and `ctx.answerInline()` — no raw mtcute shapes in handler code. Throwing handlers are contained and reported to the router's `onError` hook; they never break later updates.
@@ -123,7 +123,7 @@ src/
   ui/         HTML formatting · inline keyboards
   storage/    JsonStore (debounced, atomic writes)
 examples/     01 bot · 02 userbot · 03 multi-client · 04 menu · 05 OTP login
-              06 conversation · 07 broadcast+scheduler · 08 plugins
+              06 conversation · 07 broadcast+scheduler · 08 plugins · 09 offline testing
 test/         node:test suites (no network)
 ```
 
